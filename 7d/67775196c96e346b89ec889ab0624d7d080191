@@ -1,0 +1,137 @@
+web/src/recording.ts
+  s_baffb866e9fe49::t_3632ae62ffd0e8 198
+web/test/steps.test.ts
+  s_baffb866e9fe49::t_421953789d01ce 1-53
+core/src/claude.ts
+  s_baffb866e9fe49::t_83de004c65a685 4
+  s_baffb866e9fe49::t_a9b50bf2480df3 22,32-35,40,55,63,86-87,112-113,120
+web/src/capture.ts
+  s_baffb866e9fe49::t_794195b5d14a5d 36
+site/src/share.ts
+  s_baffb866e9fe49::t_6c1e2d85100e57 1-3,5-6
+shared/package.json
+  s_baffb866e9fe49::t_ff818ad90ad2e3 18-19
+  s_baffb866e9fe49::t_83de004c65a685 1-12,15-17,20-21
+  s_baffb866e9fe49::t_ea30ce9a93d00c 13-14
+shared/test/lesson.test.ts
+  s_baffb866e9fe49::t_421953789d01ce 1-62
+shared/vite-hand.mjs
+  s_baffb866e9fe49::t_83de004c65a685 1-33
+shared/hand/hand.css
+  s_baffb866e9fe49::t_fc14b41c5dcda5 1-213
+web/src/Panel.tsx
+  s_baffb866e9fe49::t_83de004c65a685 4
+shared/src/link.ts
+  s_baffb866e9fe49::t_fc14b41c5dcda5 1-38
+shared/tsconfig.json
+  s_baffb866e9fe49::t_83de004c65a685 1-13
+mac/Sources/heycanvas/OverlayController.swift
+  s_baffb866e9fe49::t_dd6dfb01a3f4f8 428
+  s_baffb866e9fe49::t_a9b50bf2480df3 29-30,34,36,44,61,88-89,92,120,191,210,215,217,228,235,290-305,406,419,466,468,470,498
+web/src/demo.ts
+  s_baffb866e9fe49::t_1499250945cf43 1-91
+shared/src/protocol.ts
+  s_baffb866e9fe49::t_4c39a37dd5ab9f 1-54
+mac/Sources/heycanvas/Log.swift
+  s_baffb866e9fe49::t_36b31a193290da 1-22
+mac/Tests/encode-fixtures.mjs
+  s_baffb866e9fe49::t_a235aa9e0e69dd 1-9
+core/src/mcp.ts
+  s_baffb866e9fe49::t_a9b50bf2480df3 218
+web/src/steps.ts
+  s_baffb866e9fe49::t_e3af0cb3b08edc 1-85
+site/src/render.ts
+  s_baffb866e9fe49::t_6c1e2d85100e57 3,7
+shared/test/compression.ts
+  s_baffb866e9fe49::t_a235aa9e0e69dd 1-18
+mac/Tests/main.swift
+  s_baffb866e9fe49::t_a235aa9e0e69dd 1-27
+shared/vendor-hand-fonts.mjs
+  s_baffb866e9fe49::t_4c39a37dd5ab9f 1-23
+shared/vite-hand.d.mts
+  s_baffb866e9fe49::t_83de004c65a685 1-3
+mac/Sources/heycanvas/LessonLoader.swift
+  s_baffb866e9fe49::t_a9b50bf2480df3 1-132
+mac/Info.plist
+  s_baffb866e9fe49::t_36b31a193290da 8,12
+mac/Sources/heycanvas/BundleSchemeHandler.swift
+  s_baffb866e9fe49::t_a9b50bf2480df3 1-52
+web/src/bridge.ts
+  s_baffb866e9fe49::t_a9b50bf2480df3 121
+scripts/swift-flags.sh
+  s_baffb866e9fe49::t_ced6b018220e78 1-12
+package.json
+  s_baffb866e9fe49::t_83de004c65a685 1-13
+web/src/cua.ts
+  s_baffb866e9fe49::t_3ce59e2012fef5 1-127
+mac/Sources/heycanvas/CuaHost.swift
+  s_baffb866e9fe49::t_a9b50bf2480df3 1-152
+scripts/test.sh
+  s_baffb866e9fe49::t_a235aa9e0e69dd 1-18
+web/src/Recorder.tsx
+  s_baffb866e9fe49::t_3632ae62ffd0e8 6
+web/src/styles.css
+  s_baffb866e9fe49::t_4add0d3edd71b3 24-40,44-47,55-56,62-75,308-314,323-334,338-339,345-350,352-355,357-359,363,366-369,387-391,400,407-414,419-454,460-465,473-474,478-481,486,491-492,498-502,511-515,528-529,537-538,550-551,554,564-565,571-572,581,596,600,610,630,647,655-657,668-670,673-675,678-679,683,697-700,708-709,718,724,738-741,744,758-759,772-773,834-840,853-854,908,914
+  s_baffb866e9fe49::t_0dcfab8f1dc320 779
+  s_baffb866e9fe49::t_71fa12d984ac0f 5,21,23,76-77,81-83
+mac/Sources/heycanvas/CoreProcess.swift
+  s_baffb866e9fe49::t_a9b50bf2480df3 1-103
+scripts/build.sh
+  s_baffb866e9fe49::t_3a0dd9d1f163ea 2,8,12-14,16,19,26,32-33,47-48,58,70-71
+  s_baffb866e9fe49::t_ced6b018220e78 22,24
+shared/test/link.test.ts
+  s_baffb866e9fe49::t_a235aa9e0e69dd 2
+  s_baffb866e9fe49::t_421953789d01ce 1,3-32
+web/src/protocol.ts
+  s_baffb866e9fe49::t_4c39a37dd5ab9f 1-2,4
+core/src/index.ts
+  s_baffb866e9fe49::t_a9b50bf2480df3 1,34,53
+  s_baffb866e9fe49::t_83de004c65a685 3
+web/src/main.tsx
+  s_baffb866e9fe49::t_a9b50bf2480df3 13
+  s_baffb866e9fe49::t_8740097894b198 6
+web/test/recording.test.ts
+  s_baffb866e9fe49::t_421953789d01ce 1-66
+.gitignore
+  s_baffb866e9fe49::t_bce1a6fe633dbd 6
+bun.lock
+  s_baffb866e9fe49::t_f00d0e0aaa5fea 5-26,29-42,50,152-159,172,174,176,178,180,182,184,186,188,190,192,194,196,198,200,202,204,206,208,210,212,214,216,218,220,222,232-233,236-237,250,252,262,310,318,324-325,332
+core/package.json
+  s_baffb866e9fe49::t_edec80f6866e05 2,6,12-14
+mac/Sources/heycanvas/AppDelegate.swift
+  s_baffb866e9fe49::t_d1c3a8507d30f6 28,61,150,161,183
+mac/Sources/heycanvas/TutorialRecorder.swift
+  s_baffb866e9fe49::t_3908580c039060 1-146
+mac/vendor/cua-driver/README.md
+  s_baffb866e9fe49::t_35b39070fdd5a6 4
+site/package.json
+  s_baffb866e9fe49::t_4ef9174c43b763 2,6-8,11,14
+site/tsconfig.json
+  s_baffb866e9fe49::t_6b8a0215b728fa 12
+site/vite.config.ts
+  s_baffb866e9fe49::t_0c56f55067ccce 1,8
+web/index.html
+  s_baffb866e9fe49::t_0f5d5f895533b2 2,6
+web/package.json
+  s_baffb866e9fe49::t_032db9facfe6fc 2,7-9,12,25-26
+web/src/App.tsx
+  s_baffb866e9fe49::t_26c7d19a94ffc2 1,5-7,10,13,24,209,243-244,266,325-326,366,458,467,514,546-547,604-620
+web/vite.config.ts
+  s_baffb866e9fe49::t_ab94bb61b03a28 1,7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.23",
+  "base_commit_sha": "7d67775196c96e346b89ec889ab0624d7d080191",
+  "prompts": {},
+  "sessions": {
+    "s_baffb866e9fe49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85755781-1cd0-4521-befe-6a0eb165f68e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Haoxiang Jia <jiahaoxiangpersonal@gmail.com>"
+    }
+  }
+}
