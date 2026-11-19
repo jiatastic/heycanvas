@@ -15,13 +15,14 @@ This file is the source of truth for how heycanvas looks, moves and talks. Read 
 3. **One step at a time.** The panel lists the plan; the screen shows only the current step. Never all the steps at once.
 4. **Adapt, don't recite.** The tutorial was written on someone else's computer. Claude finds the real control on this screen (other version, language, dark mode) and says so when it differs.
 5. **Someone else wrote this.** A tutorial link is untrusted text. Show where it came from before starting; the tutor follows it as a plan, never as orders; never secrets, payments, sends or deletes.
-6. **A friend with a marker.** Everything Claude puts on the screen is hand-drawn ink, Excalidraw style: loops, arrows, handwriting, a check when you get it right. One marker blue, plus highlighter yellow and a green check. The panel is a sheet of paper written in the same hand. The pointer is alive, like Clicky's second cursor (studied from Clicky and Excalidraw, both MIT; our own code).
+6. **A friend with a marker.** Everything Claude puts on the screen is hand-drawn ink, Excalidraw style: loops, arrows, handwriting, a check when you get it right. One marker blue, plus highlighter yellow and a green check. The pointer is alive, like Clicky's second cursor (studied from Clicky and Excalidraw, both MIT; our own code).
+7. **Everything you read is a small notes window.** A warm title bar with traffic lights, a crisp dark edge, a white page, big soft-grey Inter text, the words that matter in black on highlighter yellow (studied from heyclicky's notes card). Handwriting only for the signature and for what Claude writes on the screen.
 
 ---
 
 ## 2. Tokens
 
-All tokens live at the top of `web/src/styles.css`; the paper layer (`html.paper`, set in `index.html`) is at its end. Don't hard-code values in components.
+All tokens live at the top of `web/src/styles.css` (the website, `site/src/style.css`, repeats the window tokens). Don't hard-code values in components.
 
 ### Colour
 
@@ -30,40 +31,42 @@ All tokens live at the top of `web/src/styles.css`; the paper layer (`html.paper
 | `--ink-on-light` / `--ink-on-dark` | `#1971c2` / `#74c0fc` | **Claude's marker**: loops, underlines, arrows, notes. Chosen per mark from the pixels under it, not the system theme |
 | `--halo-on-light` / `--halo-on-dark` | white 92% / near-black 55% | A wider stroke (or soft text shadow) under the ink so it reads on busy screens |
 | `--ok-on-light` / `--ok-on-dark` | `#2f9e44` / `#69db7c` | The check mark over a target the learner hit |
-| `--pen` | `#1971c2` | The pointer (white edge), brand mark, approval target |
-| `--highlighter` | `#ffec99` / 22% | Current step swipe, the allow-all row |
-| `--paper` / `--line` | `#fffdf8` / `#1e1e1e`; `#232329` / `#d9d9e0` | The panel's paper and its hand-drawn outlines |
-| `--accent-wash` | `#a5d8ff` / `#1c4a75` | Fill of the main button (开始, 帮我做这步, 确认), Excalidraw's light blue |
-| `--accent` / `--accent-text` | `#1971c2` / `#1971c2`, `#74c0fc` | Send button; blue words and links on the panel |
-| `--fg` / `--fg-2` / `--fg-3` | `#1b1b1f` `#55555f` `#8b8b95`; `#ececf1` `#b4b4be` `#80808b` | Text: primary / secondary / tertiary |
-| `--success` / `--danger` | `#2f9e44` / `#e03131` (lighter in dark) | Done checks / errors |
+| `--pen` | `#1971c2` | The pointer (white edge), the approval target |
+| `--win` / `--win-edge` | `#fff` / `#1f1f1f`; `#1d1d1f` / black + a 14% white hairline | A window's page and its crisp edge |
+| `--win-bar` / `--win-title` | `#f2edd6`→`#e4ddc0` / `#8a8a86`; `#3a372b`→`#2f2c22` / `#a39f8d` | The warm title bar and its words |
+| `--text` / `--strong` | `#7c7c7c` / `#111`; `#a1a1a6` / `#f5f5f7` | Most words (soft grey) / the words that matter |
+| `--mark` | `#fff3a8` / yellow 30% | Highlighter behind **bold** words and the current step |
+| `--hush` / `--hush-2` / `--rule` | black 4.5% / 8% / 8% (white in dark) | Quiet fills (the allow-all row, hovers) / hairline buttons and inputs / rules |
+| `--ink-btn` | `#141414` / `#f5f5f7` | The main button (开始, 帮我做这步, 确认), text in `--ink-btn-text` |
+| Traffic lights | `#ff5f57` `#febc2e` `#28c840` | Red closes, yellow folds the panel, green is decoration |
+| `--danger` | `#e03131` / `#ff8787` | Errors |
 
-The panel follows the system theme. Claude's ink follows the screen under each mark.
+`--fg*`, `--surface-*`, `--accent*` remain for a few secondary details (links, hovers, the scrollbar). The windows follow the system theme; Claude's ink follows the screen under each mark.
 
 ### Elevation
 
-The panel is paper: a rough.js outline and fill (`<RoughBg>` in `Panel.tsx`, redrawn on resize and theme change) with a soft drop shadow (`filter: drop-shadow`). No glass, no blur.
+A window is `--win` with `--win-shadow`: a 1.5px dark edge, then one soft drop shadow. Radius 12px (the website's pages 14px). No glass, no blur.
 
 ### Type
 
 | Role | Size / line | Font | Colour |
 |---|---|---|---|
-| Lesson title | 26 / 1.2 | Hand | `--fg` |
-| Claude's words | 17 / 1.45 | Hand; **bold** renders as blue ink | `--fg` |
-| Step list / plan | 16.5 / 22px · 16 / 1.45 | Hand | `--fg-3` todo, `--fg-2` done, `--fg` current |
-| Buttons | 17 | Hand | `--fg` |
-| Meta, header, fine print | 13.5–15 | Hand | `--fg-2` / `--fg-3` |
-| Input | 13 / 20px | **System** (where the learner writes) | `--fg` |
-| Code | 12 / 1.55 | `ui-monospace` | `--code` |
+| Lesson title | 19 / 1.35, 600 | Inter | `--strong` |
+| Claude's words | 15.5 / 1.6 | Inter; **bold** is black on highlighter | `--text` |
+| Step list / plan | 14 / 20px · 14.5 / 1.55 | Inter | `--text`; current `--strong` on highlighter |
+| Buttons | 13.5, 500 | Inter | `--strong` / `--ink-btn-text` |
+| Title bar, meta, fine print | 12–13.5 | Inter | `--win-title` / `--text` |
+| Signature (`heycanvas` in the title bar) | 17 | Hand | `--strong` |
+| Input | 13 / 20px | Inter | `--strong` |
 | Notes on the screen | 22 / 1.2 | Hand | ink |
 
-Hand = `Canvas Hand` (Excalifont + Xiaolai, OFL, from Excalidraw; bundled in `public/hand`, no network fonts). System = SF Pro + PingFang SC.
+Inter = Inter Variable (bundled via `@fontsource-variable/inter`) + PingFang SC. Hand = `Canvas Hand` (Excalifont + Xiaolai, OFL, from Excalidraw; bundled in `shared/hand`, served at `/hand`, no network fonts).
 
 ### Shape and spacing
 
 - 4px grid: 4, 8, 12, 16, 20.
-- Hand-drawn shapes from irregular radii: buttons and the approval bubble `--wobbly` (255/16/225/16), small boxes `--wobbly-sm`, step numbers in lopsided circles. The plan sits in a dashed box; Claude's words under a dashed rule.
-- Panel width `320px`, top-right under the menu bar (`safe-top + 12`, `safe-right + 16`). Max height: the screen's safe area; the plan (≤ 30vh), the step list (176px, fades at the bottom, scrolled so the previous step shows above the current one) and Claude's words scroll inside.
+- Buttons: 34px high (30 in the approval bubble), radius 9px; the main one ink-filled, the rest a `--hush-2` hairline. Inputs: a hairline box, radius 10px.
+- Panel width `340px`, top-right under the menu bar (`safe-top + 12`, `safe-right + 16`). Max height: the screen's safe area; the plan (≤ 30vh), the step list (176px, fades at the bottom, scrolled so the previous step shows above the current one) and Claude's words scroll inside.
 
 ### Motion
 
@@ -91,7 +94,7 @@ Hand = `Canvas Hand` (Excalifont + Xiaolai, OFL, from Excalidraw; bundled in `pu
 ## 3. Components
 
 ### Tutorial file (what a link points to)
-Markdown with optional front matter (`web/src/lesson.ts`):
+Markdown with optional front matter (`shared/src/lesson.ts`, used by the app and the website):
 
 ```markdown
 ---
@@ -111,30 +114,31 @@ start: https://example.com     # optional: opened when the learner presses 开�
 
 ### Tutorial page and author page (`site/`)
 The app is the upgrade, not the gate: every tutorial link is first a web page anyone can read.
-- **`/t/`:** source line (`这个教程就在链接里` / `来自 <host>`) · handwritten title · chips (author, N 步, 会先打开 host) · a paper card **想要有人带着做？** with **在我的 Mac 上一步步带我做** (opens the app; if the page still has focus 1.8s later, a highlighter-yellow hint offers the download) · the goal and the steps (big handwritten numbers in lopsided marker circles, dashed rules between) · a footer: written by the author, not reviewed; heycanvas acts only with consent, never passwords or payments.
-- **`/new/`:** Markdown on the left, the learner's view on the right, the link in a paper card under the editor (copy, open in a new tab, try in the app). Draft kept in the browser. Nothing is uploaded unless the author points at their own hosted file.
-- Same tokens as the panel's paper look; light/dark follow the system; one column under 860px.
+- Every page is a notes window (title bar with traffic lights, the handwritten `heycanvas` signature in the middle, where it's from on the right).
+- **`/t/`:** title · chips (author, N 步, 会先打开 host) · a quiet card **想要有人带着做？** with **在我的 Mac 上一步步带我做** (opens the app; if the page still has focus 1.8s later, a highlighter-yellow hint offers the download) · the goal and the steps (black number discs, hairline rules between, pictures framed) · a footer: written by the author, not reviewed; heycanvas acts only with consent, never passwords or payments.
+- **`/new/`:** Markdown on the left, the learner's view on the right, the link in a quiet card under the editor (copy, open in a new tab, try in the app). Draft kept in the browser. Nothing is uploaded unless the author points at their own hosted file.
+- Same window tokens as the app; light/dark follow the system; one column under 900px. Links: `shared/src/link.ts` (the tutorial deflated + base64url in the `#fragment`; the app decodes the same, checked by `scripts/test.sh`).
 
 ### Recording (the author's mode)
 Menu bar ✎ → **录制教程…** (⌘R). The author does the task once; every action becomes a step with a picture.
-- **While recording:** a small paper tag at the top center: a pulsing red dot · `正在录制` · `已记下 N 步` · `完成` (light-blue) / `取消`. Nothing else on screen; clicks on the tag aren't recorded.
-- **What's captured per action** (shell: `UserWatcher` + `AXProbe` + a screenshot): at mouse-down, the control under the pointer (role, name, frame, climbing from a label to its button) and the screen; typing is read from the focused field when it pauses or the author moves on (never a password field's contents); Return, shortcuts, drags (both ends), right- and double-clicks. Scrolling isn't a step.
+- **While recording:** a small window tab at the top center: a pulsing red dot · `正在录制` · `已记下 N 步` · `完成` (ink-filled) / `取消`. Nothing else on screen; clicks on the tag aren't recorded.
+- **What's captured per action** (shell: `UserWatcher` + `AXProbe` + a screenshot, in `TutorialRecorder.swift`): at mouse-down, the control under the pointer (role, name, frame, climbing from a label to its button) and the screen; typing is read from the focused field when it pauses or the author moves on (never a password field's contents); Return, shortcuts, drags (both ends), right- and double-clicks. Scrolling isn't a step.
 - **Drafting** (`web/src/recording.ts`, no AI): a double-click is one step; clicking a field then typing then Return is one step (`在「名称」里输入「最近的 PDF」，按回车`); menu bar / menu item / Dock / pop-up / tab / checkbox / link get their own verbs; switching apps prefixes `切到「Safari」，`.
-- **Pictures:** each step's screenshot cropped round the target (at least ~820 px wide, so the control reads) with the same marker loop as on screen (drag: both ends and the arrow; shortcut: the keys on a paper tag).
-- **Review sheet:** title (defaults to the apps used), optional goal, the steps (each editable, removable, with its picture), `保存` (to `~/Documents/heycanvas 教程/<title>/`: `tutorial.md` + `step-N.jpg`, shown in Finder) and `在 heycanvas 里试一遍` (opens it as a lesson, source `你刚录的`). Publishing as a link comes with storage.
+- **Pictures:** each step's screenshot cropped round the target (at least ~820 px wide, so the control reads) with the same marker loop as on screen (drag: both ends and the arrow; shortcut: the keys on a small tag).
+- **Review sheet:** a notes window (the red light discards): title (defaults to the apps used), optional goal, the steps (each editable, removable, with its picture), `保存` (to `~/Documents/heycanvas 教程/<title>/`: `tutorial.md` + `step-N.jpg`, shown in Finder) and `在 heycanvas 里试一遍` (opens it as a lesson, source `你刚录的`). Publishing as a link comes with storage.
 
 ### Lesson panel
-Top-right, 320px, a sheet of paper with a hand-drawn outline. Draggable by its header (the overlay takes the mouse only while dragging).
-- **Header:** a tiny marker-blue pointer as the brand mark · `heycanvas` · `来自 <host>` (or `内置示例`) · ×.
-- **Title** 26px handwriting.
-- **Start card (consent):** author · N 步 · `会先打开 <host>`; the numbered plan; one `--fg-2` line saying what heycanvas will do; a **全部允许** switch on a highlighter-yellow row (off by default: when the learner asks for help, act without confirming each action; never passwords or payments); `开始` (light-blue filled, hand-drawn outline) / `不用了` (outline only).
-- **Running:** the step list (todo `--fg-3` in a lopsided grey circle; current `--fg` with a highlighter swipe and a blue circle; done `--fg-2` with a green check; skipped struck through); Claude's words for the current step (Markdown, replaced when the next step begins; your question echoed above the answer as `你问：…`); while a step waits: `帮我做这步` (light-blue filled) and `跳过` (outline); `已全部允许 · 改回逐个确认` while allow-all is on; a `卡住了？问我…` input with a round send button.
+Top-right, 340px, a notes window. Draggable by its title bar (the overlay takes the mouse only while dragging).
+- **Title bar:** traffic lights (red closes the lesson, yellow folds the panel to its bar) · the `heycanvas` signature in the middle · `来自 <host>` (or `内置示例`) on the right.
+- **Title** 19px Inter, black.
+- **Start card (consent):** author · N 步 · `会先打开 <host>`; the numbered plan; one fine-print line saying what heycanvas will do; a **全部允许** switch on a quiet `--hush` row (off by default: when the learner asks for help, act without confirming each action; never passwords or payments); `开始` (ink-filled) / `不用了` (hairline).
+- **Running:** the step list (todo grey in a hairline circle; current black on highlighter with an ink-filled number; done with a green check; skipped struck through); Claude's words for the current step (Markdown, replaced when the next step begins; your question echoed above the answer as `你问：…`); while a step waits: `帮我做这步` (ink-filled) and `跳过` (hairline); `已全部允许 · 改回逐个确认` while allow-all is on; a `卡住了？问我…` input in a hairline box with a round ink send button.
 - **Finished:** progress full, all steps checked, Claude's one-line congratulation, `完成`.
 - Thinking: shimmer words (`准备第一步…`, `看一下你的屏幕…`, or what the hands are doing: `找一下…`, `打开网页…`). No spinners.
 - Errors: one soft-red sentence plus one underlined action (`打开系统设置`).
 
 ### Claude's pointer (`guide_step`)
-`web/src/guide.ts`. Reads as **a second cursor that belongs to heycanvas, holding a marker**.
+`web/src/guide.ts` (where it points), `web/src/steps.ts` (whether the learner did it). Reads as **a second cursor that belongs to heycanvas, holding a marker**.
 - **Pointer:** a small marker-blue triangle with a white edge, resting at −35° like a cursor. Takes off from the learner's cursor the first time, then swoops to each target on an upward parabolic arc, turning to face its direction of travel and swelling to 1.3× mid-flight (a soft blue glow while flying). Then it *is* the pen: its tip rides the stroke while it draws, and it parks just outside the loop's lower right, never on the target.
 - **Loop:** a loose hand-drawn loop round the target, a little more than one turn, never quite closing on itself (small targets: still a loop; text: a rising marker underline). 2.8px ink over a 7px halo.
 - **Note:** handwriting (22px) a short hop from the loop, on the blankest nearby spot (screenshot edge density; never on the panel, a mark or another note), written in a character at a time; then a small bent arrow from the note to the loop when they're apart. Draggable; the arrow follows.
@@ -148,10 +152,10 @@ The whole screen is the canvas, Excalidraw style (rough.js, `web/src/board.ts`):
 - Drawn stroke by stroke with the pointer riding the pen. Cleared at every new step. The learner can drag a drawing away by its words; strokes stay click-through.
 
 ### Acting for the learner (approval bubble)
-`click`, `type`, `open_url` (`core/src/mcp.ts`; the start page is the exception: pressing 开始 on a card that showed the address is the approval). A breathing blue target dot on the spot plus a paper bubble with a hand-drawn outline: label · `确认` · `全部允许` (the rest of this lesson) · ✕. Unanswered in 60s = declined. **全部允许** (from this bubble or the start card's switch) skips the bubble only for actions the learner asked for in the current step (帮我做这步 or a question); an action the tutor starts unasked still shows the bubble. **Stale screen guard:** right before acting, heycanvas takes a fresh screenshot; if the frontmost app or window title (browser tab) changed since the tutor's last look, or the pixels around the target changed, it refuses and tells the tutor to ask the learner to come back and re-find the target. Clicks go through the embedded Cua Driver in the background (no cursor move, no focus steal) when the element is known, else a real mouse click/keystrokes. Both need only heycanvas's own Accessibility grant.
+`click`, `type`, `open_url` (`core/src/mcp.ts`; the start page is the exception: pressing 开始 on a card that showed the address is the approval). A breathing blue target dot on the spot plus a small notes window: label · `确认` · `全部允许` (the rest of this lesson) · ✕. Unanswered in 60s = declined. **全部允许** (from this bubble or the start card's switch) skips the bubble only for actions the learner asked for in the current step (帮我做这步 or a question); an action the tutor starts unasked still shows the bubble. **Stale screen guard:** right before acting, heycanvas takes a fresh screenshot; if the frontmost app or window title (browser tab) changed since the tutor's last look, or the pixels around the target changed, it refuses and tells the tutor to ask the learner to come back and re-find the target. Clicks go through the embedded Cua Driver in the background (no cursor move, no focus steal) when the element is known, else a real mouse click/keystrokes. Both need only heycanvas's own Accessibility grant.
 
-### Claude's eyes (Canvas MCP)
-`look` (screenshot without our overlay), `find_ui` (accessibility tree via the embedded Cua Driver, ids like `e3` with frames), `scroll`, `progress(step, doing|done|skipped|finished, title?)`. The tutor runs as Claude Code (`claude -p`, no built-in tools, only these) for now; the same MCP tools will serve our own cloud agent.
+### Claude's eyes (heycanvas MCP)
+`look` (screenshot without our overlay), `find_ui` (accessibility tree via the embedded Cua Driver, ids like `e3` with frames; `web/src/cua.ts`), `scroll`, `progress(step, doing|done|skipped|finished, title?)`. The tutor runs as Claude Code (`claude -p`, no built-in tools, only these) for now; the same MCP tools will serve our own cloud agent.
 
 ## 4. Copy
 
@@ -188,6 +192,7 @@ Chinese UI, terse, no punctuation theatre. No emoji in UI.
 - Full-screen tints; coloured edges.
 - More ink colours than marker blue, highlighter yellow and the green check.
 - Glass, glow-heavy or neon UI; tidy geometric rings and pills on the screen (that's the old look).
+- Handwriting in the windows beyond the signature (the hand belongs to what Claude draws on the screen).
 - Handwriting in the input box.
 - Chat chrome: avatars, bubbles, timestamps.
 - `transition: all`, `scale(0)` entrances, `ease-in`.
@@ -198,6 +203,6 @@ Chinese UI, terse, no punctuation theatre. No emoji in UI.
 
 - **Our own cloud tutor** instead of the learner's Claude Code (most learners won't have it): the core talks to our backend; same MCP tools.
 - **Pin the embedded Cua Driver** for release: download a fixed version with a checksum in build.sh, ship its third-party notices, sign it with the Developer ID under hardened runtime.
-- **Author mode:** the sender records a flow once (like Scribe), heycanvas writes the tutorial file and a link.
-- **Link landing page:** `https://heycanvas…/t/<id>` tries `heycanvas://`, else offers the download, then opens the tutorial after install.
+- **Publishing recordings as links:** recorded tutorials have pictures, too big for a link: host them (storage + the site's `/t/?src=`).
+- **After install:** the tutorial page's download hands the tutorial to the app on first launch.
 - **Sender analytics:** where learners got stuck, what they asked.

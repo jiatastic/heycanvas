@@ -5,7 +5,9 @@ Send someone a link; heycanvas teaches it on their own Mac. It shows what they'r
 ## Use
 
 ```bash
-./scripts/build.sh --run      # build + launch build/Canvas.app (menu bar ✎)
+bun install                   # all packages (a bun workspace)
+./scripts/build.sh --run      # build + launch build/heycanvas.app (menu bar ✎)
+./scripts/test.sh             # tests: tutorial format & links, step logic, recording drafts, web→app link decoding
 ```
 
 - Menu bar ✎ → **示例教程**: three built-in tutorials (Finder, System Settings, Google).
@@ -16,7 +18,7 @@ Permissions: **Screen Recording** (the tutor sees the screen) and **Accessibilit
 
 ## Sharing (the website, `site/`)
 
-A static site, no server: `cd site && bun install && bun run dev` (build: `bun run build` → `site/dist`).
+A static site, no server: `bun run dev:site` (build: `cd site && bun run build` → `site/dist`).
 
 - `/new/`: write a tutorial, see it as the learner will, copy a link. The tutorial travels **inside the link** (deflated + base64url in the `#fragment`, never sent to any server), or points at a `.md` you host.
 - `/t/#<code>` or `/t/?src=<https url>`: anyone can read the tutorial in a browser, no install. **在我的 Mac 上一步步带我做** opens it in the app (`heycanvas://lesson?md=<code>` / `?src=`); if nothing happens, the page offers the download (`site/src/config.ts` `DOWNLOAD_URL`, empty until there's a notarized build).
@@ -49,25 +51,34 @@ The numbered list is the plan shown to the learner; anything else is context for
 ## How it works
 
 ```
-mac/   Swift shell    click-through overlay, heycanvas:// links, lesson loading, ScreenCaptureKit, click/type/scroll, hosts web/
-web/   React UI       lesson panel, Claude's pointer (guide.ts) and whiteboard (board.ts), tool runner      (shared)
-core/  TypeScript     one `claude -p` per lesson over stream-json + the Canvas MCP server (tools)          (shared)
+mac/     Swift shell    click-through overlay, heycanvas:// links, lesson loading, screenshots, recording, click/type/scroll; hosts web/
+web/     React UI       lesson panel, Claude's pointer (guide.ts) and whiteboard (board.ts), tool runner (App.tsx),
+                        reading other apps' controls (cua.ts), did-they-do-the-step (steps.ts), recording drafts (recording.ts)
+core/    TypeScript     one `claude -p` per lesson over stream-json + the heycanvas MCP server (the tutor's tools)
+site/    static site    the tutorial page (/t), writing one (/new), the home note
+shared/  TypeScript     what they share: the tutorial format (lesson.ts), tutorial links (link.ts), the core protocol,
+                        the handwriting fonts (hand/, served at /hand by every Vite app via vite-hand.mjs)
 ```
 
+One bun workspace (`package.json` at the root, one `bun.lock`); packages import each other as `@heycanvas/shared/…`. Tests live next to each package (`shared/test`, `web/test`) plus `mac/Tests` (the Swift side of tutorial links); `scripts/test.sh` runs them all.
+
 - The tutor gets the tutorial (as untrusted data) plus a screenshot, and teaches through MCP tools: `guide_step` (point at one step, wait for the learner's click), `sketch`, `progress`, `find_ui`, `look`, `scroll`, and, only when asked, `click` / `type` / `open_url`.
-- web <-> shell: `window.webkit.messageHandlers.native` / `window.__native(msg)`; shell <-> core: JSON lines (`core/src/protocol.ts`).
-- `find_ui` and background clicks use [Cua Driver](https://github.com/trycua/cua) (MIT), **bundled inside the app** at `Contents/Helpers/cua-driver` and run in Cua's embedded mode (`mac/Sources/Canvas/CuaHost.swift`): macOS charges its Accessibility / Screen Recording use to heycanvas, so learners grant heycanvas once and never install or see Cua. Telemetry and update checks are off. `build.sh` copies it from `$CUA_DRIVER_BIN` or an installed `/Applications/CuaDriver.app` (see `mac/vendor/cua-driver/README.md`); without it the tutor falls back to screenshot coordinates and real mouse clicks.
+- web <-> shell: `window.webkit.messageHandlers.native` / `window.__native(msg)`; shell <-> core: JSON lines (`shared/src/protocol.ts`; the shell <-> web messages extend it in `web/src/protocol.ts`).
+- `find_ui` and background clicks use [Cua Driver](https://github.com/trycua/cua) (MIT), **bundled inside the app** at `Contents/Helpers/cua-driver` and run in Cua's embedded mode (`mac/Sources/heycanvas/CuaHost.swift`): macOS charges its Accessibility / Screen Recording use to heycanvas, so learners grant heycanvas once and never install or see Cua. Telemetry and update checks are off. `build.sh` copies it from `$CUA_DRIVER_BIN` or an installed `/Applications/CuaDriver.app` (see `mac/vendor/cua-driver/README.md`); without it the tutor falls back to screenshot coordinates and real mouse clicks.
 - For now the tutor is the learner's local Claude Code (needs `claude` installed and logged in). See DESIGN.md "Next" for the cloud tutor.
 
 ## Config (env vars on the app / core)
 
-- `CANVAS_MODEL` — pass `--model` to Claude Code
-- `CANVAS_CLAUDE_PATH` — explicit path to `claude`
-- `CANVAS_DEV_URL=http://localhost:5173` — load the UI from `cd web && bun run dev` for hot reload
+- `HEYCANVAS_MODEL` — pass `--model` to Claude Code
+- `HEYCANVAS_CLAUDE_PATH` — explicit path to `claude`
+- `HEYCANVAS_DEV_URL=http://localhost:5173` — load the UI from `bun run dev:web` for hot reload
+- `HEYCANVAS_CORE_PATH` — run another core binary
 
-Try the UI without the app: `cd web && bun run dev`, then `/?demo` (a running lesson) or `/?demo=consent` (the start card). Debug the web UI in the app: Safari > Develop > [this Mac] > heycanvas.
+Try the UI without the app: `bun run dev:web`, then `/?demo` (a running lesson), `/?demo=consent` (the start card), `/?demo=record` (the recording review); more in `web/src/demo.ts`. Debug the web UI in the app: Safari > Develop > [this Mac] > heycanvas.
 
 ## Build notes
 
-- Needs bun + Swift (Command Line Tools are enough). `scripts/build.sh` works around a CLT install that ships two `SwiftBridging` modulemaps.
-- Signing: `scripts/setup-signing.sh` creates a self-signed identity in `.signing/dev.keychain-db` (not your login keychain) so permission grants survive rebuilds. Undo: `rm -rf .signing`.
+- Needs bun + Swift (Command Line Tools are enough), and Node ≥ 22 for `scripts/test.sh`. `scripts/swift-flags.sh` works around a CLT install that ships two `SwiftBridging` modulemaps.
+- Logs: `~/Library/Logs/heycanvas.log` (app), `heycanvas-cua.log` (Cua Driver).
+- Signing: `scripts/setup-signing.sh` creates a self-signed identity in `.signing/dev.keychain-db` (not your login keychain) so permission grants survive rebuilds. Undo: `rm -rf .signing`. Its name ("Canvas Local Dev") and the bundle id (`local.canvas.app`) predate the rename and stay until Developer ID signing: macOS ties the permission grants to both.
+- Handwriting fonts: Excalifont + Xiaolai (OFL-1.1) from Excalidraw, vendored into `shared/hand` by `shared/vendor-hand-fonts.mjs`.
