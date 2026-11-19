@@ -46,12 +46,12 @@ function receive(m: NativeToWeb) {
     else p.reject(new Error(m.text.trim().slice(0, 300) || "Cua Driver failed"));
     return;
   }
-  if (m.type === "scroll.result" || m.type === "click.result" || m.type === "type.result") {
+  if (m.type === "scroll.result" || m.type === "click.result" || m.type === "type.result" || m.type === "open.result") {
     const p = pending.get(m.reqId);
     if (!p) return;
     pending.delete(m.reqId);
     if (m.ok) p.resolve("");
-    else p.reject(new Error(m.error ?? "滚动失败"));
+    else p.reject(new Error(m.error ?? "操作失败"));
     return;
   }
   listeners.forEach((l) => l(m));
@@ -63,10 +63,11 @@ window.chrome?.webview?.addEventListener("message", (e) => receive(e.data as Nat
 type Act =
   | { type: "scroll"; x: number; y: number; dy: number }
   | { type: "click"; x: number; y: number }
-  | { type: "type"; text: string; submit: boolean };
+  | { type: "type"; text: string; submit: boolean }
+  | { type: "openURL"; url: string };
 
 function act(a: Act): Promise<void> {
-  if (!bridge.available) return Promise.reject(new Error("不在 Canvas app 里运行"));
+  if (!bridge.available) return Promise.reject(new Error("不在 heycanvas app 里运行"));
   const reqId = newId();
   return new Promise((resolve, reject) => {
     pending.set(reqId, { resolve: () => resolve(), reject });
@@ -99,10 +100,12 @@ export const bridge = {
   click: (x: number, y: number) => act({ type: "click", x, y }),
   /** Type into the focused app (after the user approved). */
   type: (text: string, submit: boolean) => act({ type: "type", text, submit }),
+  /** Open a link in the user's browser (after the user approved). */
+  openURL: (url: string) => act({ type: "openURL", url }),
 
   /** Call a Cua Driver tool; resolves with its parsed JSON output. */
   cua(tool: string, args: Record<string, unknown>): Promise<any> {
-    if (!bridge.available) return Promise.reject(new Error("不在 Canvas app 里运行"));
+    if (!bridge.available) return Promise.reject(new Error("不在 heycanvas app 里运行"));
     const reqId = newId();
     return new Promise((resolve, reject) => {
       pending.set(reqId, {
@@ -124,7 +127,7 @@ export const bridge = {
 
   /** Ask the shell for a screenshot of this display, without our overlay. */
   capture(): Promise<string> {
-    if (!bridge.available) return Promise.reject(new CaptureError("不在 Canvas app 里运行，无法截图"));
+    if (!bridge.available) return Promise.reject(new CaptureError("不在 heycanvas app 里运行，无法截图"));
     const reqId = newId();
     return new Promise((resolve, reject) => {
       pending.set(reqId, { resolve, reject });

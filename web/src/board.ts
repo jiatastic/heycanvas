@@ -43,16 +43,16 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // Light variant for dark screens, deep variant for light screens.
 const PALETTE: Record<string, [string, string]> = {
-  claude: ["#34d399", "#047857"],
+  claude: ["#5b9bff", "#2563eb"], // the pointer's blue
   ink: ["#f8f7f2", "#1e1e22"],
   red: ["#ff6b6b", "#c92a2a"],
-  blue: ["#74c0fc", "#1864ab"],
+  blue: ["#93c5fd", "#1e40af"],
   yellow: ["#ffd43b", "#b08800"],
   orange: ["#ffa94d", "#d9480f"],
 };
 const HIGHLIGHT: Record<string, string> = {
   yellow: "rgb(255 222 70 / 0.38)",
-  claude: "rgb(52 211 153 / 0.30)",
+  claude: "rgb(51 128 255 / 0.28)",
   red: "rgb(255 107 107 / 0.30)",
   blue: "rgb(116 192 252 / 0.32)",
   orange: "rgb(255 169 77 / 0.34)",

@@ -1,46 +1,79 @@
-/* Canvas — see DESIGN.md before changing anything here. */
+/* heycanvas — see DESIGN.md before changing anything here.
+   A friend with a marker: everything Claude puts on the screen is hand-drawn ink (one marker blue,
+   a highlighter yellow, a green check). Everything you read is a small "notes" window: a warm title bar
+   with traffic lights, a white page, big grey Inter text, the words that matter in black on highlighter
+   yellow; handwriting only for the signature. Base rules first, then the notes layer (html.notes, at the end). */
 
 :root {
-  /* Safe area, set by the shell on each hold: menu bar / notch and Dock. */
+  /* Safe area, set by the shell when a lesson opens: menu bar / notch and Dock. */
   --safe-top: 0px;
   --safe-bottom: 0px;
   --safe-left: 0px;
   --safe-right: 0px;
 
-  /* Colour */
-  --paper: #ffffff;
-  --fg: oklch(0.15 0 0);
-  --fg-2: rgb(0 0 0 / 0.49);
-  --fg-3: rgb(0 0 0 / 0.27);
-  --hairline: rgb(0 0 0 / 0.07);
-  --wash: rgb(0 0 0 / 0.045);
-  --ink: #d61fb4;
-  --ink-halo: rgb(255 255 255 / 0.9);
-  --on-fg: #ffffff;
+  /* Ink on the screen: deep on light screens, light on dark ones (chosen per mark from the pixels under it) */
+  --ink-on-light: #1971c2;
+  --ink-on-dark: #74c0fc;
+  --halo-on-light: rgb(255 255 255 / 0.92);
+  --halo-on-dark: rgb(10 12 20 / 0.55);
+  --ok-on-light: #2f9e44;
+  --ok-on-dark: #69db7c;
+  --pen: #1971c2; /* the pointer */
+  --highlighter: #ffec99;
 
-  /* Elevation */
-  --ring: 0 0 0 1px var(--hairline);
-  --lift: 0 1px 2px rgb(0 0 0 / 0.06), 0 10px 28px -8px rgb(0 0 0 / 0.28);
+  /* Panel (light) */
+  --paper: #fffdf8;
+  --surface: #ffffff;
+  --surface-2: #f4f4f6;
+  --surface-3: #ebebef;
+  --surface-4: #dcdce3;
+  --border: rgb(0 0 0 / 0.08);
+  --divider: rgb(0 0 0 / 0.07);
+  --fg: #1b1b1f;
+  --fg-2: #55555f;
+  --fg-3: #8b8b95;
+  --line: #1e1e1e; /* hand-drawn outlines (look a) */
+  --accent: #1971c2; /* filled buttons: white text at 5:1 */
+  --accent-hover: #1864ab;
+  --accent-text: #1971c2;
+  --accent-soft: rgb(25 113 194 / 0.08);
+  --accent-wash: #a5d8ff; /* look a: Excalidraw's light-blue fill */
+  --success: #2f9e44;
+  --danger: #e03131;
+  --code: #1864ab;
+  --lift: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.06), 0 14px 36px -10px rgb(0 0 0 / 0.28);
 
   /* Motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* Type */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
   --hand: "Canvas Hand", "PingFang SC", cursive;
-  --font: "Inter Variable", "PingFang SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #1d1d1f;
-    --fg: rgb(255 255 255 / 0.92);
-    --fg-2: rgb(255 255 255 / 0.56);
-    --fg-3: rgb(255 255 255 / 0.32);
-    --hairline: rgb(255 255 255 / 0.09);
-    --wash: rgb(255 255 255 / 0.07);
-    --on-fg: #1d1d1f;
-    --lift: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.6);
+    --paper: #232329;
+    --surface: #232329;
+    --surface-2: #2c2c33;
+    --surface-3: #35353d;
+    --surface-4: #44444d;
+    --border: rgb(255 255 255 / 0.09);
+    --divider: rgb(255 255 255 / 0.07);
+    --fg: #ececf1;
+    --fg-2: #b4b4be;
+    --fg-3: #80808b;
+    --line: #d9d9e0;
+    --accent-text: #74c0fc;
+    --accent-soft: rgb(116 192 252 / 0.1);
+    --accent-wash: #1c4a75;
+    --success: #69db7c;
+    --danger: #ff8787;
+    --code: #a5d8ff;
+    --highlighter: rgb(255 236 153 / 0.22);
+    --lift: 0 0 0 1px rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.8), 0 16px 40px -10px rgb(0 0 0 / 0.7);
   }
 }
 
@@ -52,17 +85,10 @@ body,
   overflow: hidden;
   background: transparent;
   font-family: var(--font);
-  font-feature-settings: "cv11", "ss03";
   -webkit-font-smoothing: antialiased;
   -webkit-user-select: none;
   user-select: none;
 }
-/* Pen live: an invisible wash (alpha ≈ 1/255) so every pixel takes the mouse. Not a tint. */
-body.holding {
-  background: rgb(0 0 0 / 0.004);
-  cursor: crosshair;
-}
-
 button {
   font: inherit;
   color: inherit;
@@ -70,39 +96,6 @@ button {
   background: none;
   padding: 0;
   cursor: pointer;
-}
-
-kbd {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 5px;
-  font: 500 11px/16px var(--font);
-  color: var(--fg-3);
-  background: var(--wash);
-}
-
-/* ---------- ink ---------- */
-
-.ink {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  touch-action: none;
-  transition: opacity 140ms ease;
-}
-.ink.fade {
-  opacity: 0;
-}
-
-/* ---------- Claude's pointer (DESIGN.md "Claude's pointer") ---------- */
-
-:root {
-  --claude: #34d399;            /* mint: "go here". Distinct from the user's fuchsia; never blue */
-  --claude-deep: #047857;       /* the same green where the screen is light */
-  --claude-ink: #052e1f;        /* text on mint */
 }
 
 /* ---------- Claude's whiteboard (sketch tool) ---------- */
@@ -145,6 +138,8 @@ kbd {
   cursor: grabbing;
 }
 
+/* ---------- Claude's pointer (DESIGN.md "Claude's pointer") ---------- */
+
 .guide-layer {
   position: fixed;
   inset: 0;
@@ -158,270 +153,139 @@ kbd {
   height: 100%;
   overflow: visible;
 }
-.guide-mark rect,
-.guide-mark circle,
-.guide-mark line {
-  fill: rgb(52 211 153 / 0.1);
-  stroke-width: 3;
+
+/* ink: the loop / underline, the arrow, the check. A halo underneath keeps it readable on anything. */
+.guide-svg path {
+  fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.guide-mark line {
-  stroke-width: 4;
+.guide-mark .ink {
+  stroke-width: 2.8;
 }
-.guide-mark.on-dark rect,
-.guide-mark.on-dark circle,
-.guide-mark.on-dark line {
-  stroke: var(--claude);
-  filter: drop-shadow(0 0 6px rgb(52 211 153 / 0.75));
+.guide-arrow .ink {
+  stroke-width: 2.2;
 }
-.guide-mark.on-light rect,
-.guide-mark.on-light circle,
-.guide-mark.on-light line {
-  stroke: var(--claude-deep);
-  filter: drop-shadow(0 0 0.5px #fff) drop-shadow(0 0 4px rgb(4 120 87 / 0.35));
+.guide-tick .ink {
+  stroke-width: 3.6;
 }
-.guide-mark.live rect,
-.guide-mark.live circle {
-  stroke-dasharray: 9 6;
-  animation: march 1.1s linear infinite;
+.guide-svg .halo {
+  stroke-width: 7;
 }
-@keyframes march {
-  to {
-    stroke-dashoffset: -15;
-  }
+.guide-arrow .halo {
+  stroke-width: 6;
 }
-.guide-leader {
-  stroke-width: 2;
-  stroke-linecap: round;
+.guide-tick .halo {
+  stroke-width: 8.5;
 }
-.guide-leader.on-dark,
-.guide-leader-dot.on-dark {
-  stroke: var(--claude);
-  fill: var(--claude);
+.on-light > .ink {
+  stroke: var(--ink-on-light);
 }
-.guide-leader.on-light,
-.guide-leader-dot.on-light {
-  stroke: var(--claude-deep);
-  fill: var(--claude-deep);
+.on-dark > .ink {
+  stroke: var(--ink-on-dark);
+}
+.on-light > .halo {
+  stroke: var(--halo-on-light);
+}
+.on-dark > .halo {
+  stroke: var(--halo-on-dark);
+}
+.guide-tick.on-light > .ink {
+  stroke: var(--ok-on-light);
+}
+.guide-tick.on-dark > .ink {
+  stroke: var(--ok-on-dark);
 }
 
-/* label pill: solid, right next to what it names; draggable */
-.guide-pill {
+/* the note: handwriting right next to the mark, written in; draggable */
+.guide-note {
   position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 14px 0 5px;
-  border-radius: 999px;
-  font: 600 15px/1 var(--font);
+  box-sizing: border-box;
+  padding: 0 3px;
+  font: 400 22px/1.2 var(--hand);
   white-space: nowrap;
-  color: var(--claude-ink);
-  background: var(--claude);
-  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.92), 0 8px 22px -6px rgb(4 120 87 / 0.6), 0 0 18px rgb(52 211 153 / 0.35);
   pointer-events: auto;
   cursor: grab;
   opacity: 0;
-  transform: scale(0.8);
-  transform-origin: left center;
+  transition: opacity 120ms ease;
 }
-.guide-pill.in {
+.guide-note.in {
   opacity: 1;
-  transform: scale(1);
-  transition: opacity 120ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.guide-pill.dragging {
+.guide-note.on-light {
+  color: var(--ink-on-light);
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff, 0 0 8px rgb(255 255 255 / 0.9);
+}
+.guide-note.on-dark {
+  color: var(--ink-on-dark);
+  /* a dark halo eats thin strokes: keep it soft and wide */
+  text-shadow: 0 0 6px rgb(10 12 20 / 0.55), 0 0 12px rgb(10 12 20 / 0.4);
+}
+.guide-note.dragging {
   cursor: grabbing;
-  transition: none;
-  box-shadow: 0 0 0 2px #fff, 0 14px 30px -6px rgb(4 120 87 / 0.7);
-}
-.guide-pill .n {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font: 700 11px/1 var(--font);
-  color: var(--claude);
-  background: var(--claude-ink);
 }
 
-/* the pen nib that flies to each target */
+/* the pointer: Claude's cursor and its pen. A marker-blue triangle with a white edge, like a real cursor. */
 .guide-pointer {
   position: absolute;
-  left: -3px;
-  top: -3px;
+  left: 0;
+  top: 0;
+  width: 20px;
+  height: 20px;
+  transform-origin: 10px 10px;
   opacity: 0;
-  transition: opacity 160ms ease;
-  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.35)) drop-shadow(0 0 10px rgb(52 211 153 / 0.55));
+  transition: opacity 180ms ease;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.4)) drop-shadow(0 0 5px rgb(25 113 194 / 0.45));
 }
 .guide-pointer.on {
   opacity: 1;
 }
-.guide-pointer path {
-  fill: var(--claude);
-  stroke: #fff;
-  stroke-width: 2;
-  stroke-linejoin: round;
+.guide-pointer.flying {
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.4)) drop-shadow(0 0 10px rgb(51 128 255 / 0.85));
 }
-
-/* teaching step: everything but the target dims */
-.guide-spot {
-  position: absolute;
-  border-radius: 14px;
-  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.3), 0 0 0 3px var(--claude), 0 0 24px 4px rgb(52 211 153 / 0.6);
-  opacity: 0;
-  transition: opacity 220ms ease, left 320ms var(--ease-in-out), top 320ms var(--ease-in-out), width 320ms var(--ease-in-out), height 320ms var(--ease-in-out);
-}
-.guide-spot.on {
-  opacity: 1;
-  animation: spot-breathe 1.8s ease-in-out infinite;
-}
-@keyframes spot-breathe {
-  50% {
-    box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.3), 0 0 0 3px var(--claude), 0 0 34px 10px rgb(52 211 153 / 0.45);
-  }
-}
-
-/* diagrams can be moved too */
-.diagram {
-  pointer-events: auto;
-  cursor: grab;
-}
-.diagram.dragging {
-  cursor: grabbing;
-}
-
-/* ---------- Claude's marks (DESIGN.md "Claude's ink") ---------- */
-
-.sketch {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  pointer-events: none;
-  z-index: 998;
-}
-.ai-tags {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 999;
-}
-.ai-tag {
-  position: absolute;
-  padding: 5px 12px 6px;
-  border-radius: 7px;
-  font: 400 19px/1.3 var(--hand);
-  color: #1d1d1f;
-  background: #fbfaf6;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 6px 18px -4px rgb(0 0 0 / 0.35);
-  white-space: nowrap;
-  opacity: 0;
-  transform: rotate(var(--tilt, -2deg)) scale(0.85);
-  transform-origin: left center;
-}
-.ai-tag.in {
-  opacity: 1;
-  transform: rotate(var(--tilt, -2deg)) scale(1);
-  transition: opacity 120ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1); /* a small "slap" onto the screen */
-}
-/* Claude's pen tip, riding the stroke being drawn */
-.nib {
-  position: fixed;
-  left: -5px;
-  top: -5px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  z-index: 1001;
-  pointer-events: none;
-  background: #fff;
-  box-shadow: 0 0 0 2px #1d1d1f, 0 2px 8px rgb(0 0 0 / 0.35);
-  opacity: 0;
-  transition: opacity 160ms ease;
-}
-.nib.on {
-  opacity: 1;
-}
-
-/* ---------- Claude's diagrams ---------- */
-
-.diagram-layer {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 997;
-}
-.diagram {
-  position: absolute;
-  padding: 10px 12px 12px;
-  border-radius: 10px;
-  background: #fbfaf6;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 10px 30px -8px rgb(0 0 0 / 0.35);
-  transform: rotate(-0.8deg);
-  animation: paper-in 200ms var(--ease-out);
-  --from: translateY(6px);
-}
-.diagram svg {
+.guide-pointer svg {
   display: block;
-  overflow: visible;
 }
-.diagram text {
-  font-family: var(--hand);
-  fill: #1d1d1f;
-  /* a paper-coloured halo, so a word that touches a line still reads */
-  paint-order: stroke;
-  stroke: #fbfaf6;
-  stroke-width: 4px;
+.guide-pointer path {
+  fill: var(--pen);
+  stroke: #fff;
+  stroke-width: 2.4;
   stroke-linejoin: round;
-}
-.diagram-title {
-  margin: 0 2px 4px;
-  font: 400 18px/1.3 var(--hand);
-  color: #1d1d1f;
+  paint-order: stroke;
 }
 
-/* ---------- teaching mode: the step waiting for the user ---------- */
-
-.guide-ring {
-  position: fixed;
-  z-index: 996;
-  pointer-events: none;
-  border-radius: 14px;
-  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.9), 0 0 0 6px rgb(0 0 0 / 0.45);
-  animation: guide-pulse 1.6s ease-in-out infinite;
-}
-@keyframes guide-pulse {
-  50% {
-    box-shadow: 0 0 0 3px rgb(255 255 255 / 0.9), 0 0 0 6px rgb(0 0 0 / 0.45), 0 0 0 16px rgb(255 255 255 / 0.18);
-  }
-}
-
-/* ---------- Claude wants to act: target + approval bar ---------- */
+/* ---------- Claude wants to act: target + approval bubble ---------- */
 
 .act-target {
   position: fixed;
   z-index: 1003;
-  width: 34px;
-  height: 34px;
-  margin: -17px 0 0 -17px;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  box-sizing: border-box;
   border-radius: 50%;
   pointer-events: none;
-  border: 2.5px dashed #fff;
-  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.55), inset 0 0 0 2px rgb(0 0 0 / 0.55);
-  animation: target-spin 2.4s linear infinite, target-in 220ms var(--ease-out);
+  border: 2.5px solid var(--pen);
+  background: rgb(25 113 194 / 0.12);
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85);
+  animation: target-in 260ms var(--spring), ring-breathe 1.6s ease-in-out 260ms infinite;
 }
-@keyframes target-spin {
-  to {
-    transform: rotate(360deg);
+.act-target::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: var(--pen);
+}
+@keyframes ring-breathe {
+  50% {
+    opacity: 0.6;
   }
 }
 @keyframes target-in {
   from {
     opacity: 0;
-    scale: 1.6;
+    scale: 0.6;
   }
 }
 .act-ask {
@@ -429,332 +293,427 @@ kbd {
   z-index: 1004;
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 38px;
+  gap: 4px;
+  height: 40px;
+  box-sizing: border-box;
   padding: 0 5px 0 14px;
   border-radius: 999px;
   font: 500 13px/1 var(--font);
   color: var(--fg);
-  background: var(--paper);
-  box-shadow: var(--ring), var(--lift);
-  animation: paper-in 160ms var(--ease-out);
-  --from: translateY(-4px);
+  background: var(--surface);
+  box-shadow: var(--lift);
+  transform-origin: left top;
+  animation: pop-in 220ms var(--ease-out);
 }
 .act-label {
-  font: 400 17px/1 var(--hand);
-  margin-right: 6px;
+  margin-right: 8px;
   white-space: nowrap;
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .act-ask button {
-  height: 28px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 12px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  transition: transform 120ms var(--ease-out), background-color 120ms ease;
+  font-weight: 500;
+  transition: transform 120ms var(--ease-out), background-color 150ms ease, color 150ms ease;
 }
 .act-ask button:active {
   transform: scale(0.96);
 }
 .act-yes {
-  color: var(--on-fg);
-  background: var(--fg);
+  color: #fff;
+  background: var(--accent);
 }
-.act-yes kbd {
-  color: inherit;
-  background: rgb(255 255 255 / 0.18);
-  height: 16px;
+.act-yes:hover {
+  background: var(--accent-hover);
 }
 .act-all {
-  color: var(--fg-2);
-  background: var(--wash);
+  color: var(--fg);
+  background: var(--surface-3);
+}
+.act-all:hover {
+  background: var(--surface-4);
 }
 .act-no {
-  color: var(--fg-3);
-  width: 28px;
+  width: 30px;
   padding: 0 !important;
   justify-content: center;
+  color: var(--fg-3);
+}
+.act-no:hover {
+  color: var(--fg-2);
+  background: var(--surface-3);
 }
 
-/* ---------- cursor dot (pen live) ---------- */
+/* ---------- lesson panel (DESIGN.md "Lesson panel") ---------- */
 
-.cursor-dot {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 1003;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  visibility: hidden; /* keyboard-triggered: no animation */
-}
-.cursor-dot.show {
-  visibility: visible;
-}
-.live-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ink);
-  box-shadow: 0 0 0 2px #fff, 0 1px 3px rgb(0 0 0 / 0.3);
-}
-.tip {
-  height: 24px;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-  border-radius: 999px;
-  font: 500 12px/16px var(--font);
-  color: var(--fg);
-  background: var(--paper);
-  box-shadow: var(--ring), var(--lift);
-  white-space: nowrap;
-}
-
-/* listening: the dot becomes a 3-bar waveform driven by --lvl (0..1) */
-.cursor-dot .bars {
-  display: none;
-  align-items: center;
-  gap: 2px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--ink);
-  box-shadow: 0 0 0 2px #fff, 0 1px 3px rgb(0 0 0 / 0.3);
-}
-.cursor-dot .bars i {
-  width: 3px;
-  border-radius: 2px;
-  background: #fff;
-  height: calc(4px + var(--lvl, 0) * 10px);
-  transition: height 60ms linear;
-}
-.cursor-dot .bars i:nth-child(2) {
-  height: calc(4px + var(--lvl, 0) * 16px);
-}
-.cursor-dot.listening .live-dot {
-  display: none;
-}
-.cursor-dot.listening .bars {
-  display: flex;
-}
-.tip.heard {
-  max-width: 340px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ---------- pen-mode pill ---------- */
-
-.pen-pill {
-  position: fixed;
-  top: calc(var(--safe-top) + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1002;
-  height: 28px;
-  padding: 0 6px 0 11px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: 999px;
-  font: 500 12px/16px var(--font);
-  color: var(--fg);
-  background: var(--paper);
-  box-shadow: var(--ring), var(--lift);
-  transition: transform 120ms var(--ease-out);
-}
-.pen-pill:active {
-  transform: translateX(-50%) scale(0.96);
-}
-.pen-pill .live-dot {
-  box-shadow: none;
-}
-
-/* voice mode: same pill, with a live waveform (--lvl) and what it hears */
-.voice-pill .bars {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 14px;
-}
-.voice-pill .bars i {
-  width: 3px;
-  border-radius: 2px;
-  background: var(--ink);
-  height: calc(4px + var(--lvl, 0) * 9px);
-  transition: height 60ms linear;
-}
-.voice-pill .bars i:nth-child(2) {
-  height: calc(4px + var(--lvl, 0) * 14px);
-}
-.voice-pill.speaking .bars i {
-  background: var(--fg);
-  animation: talk 0.9s ease-in-out infinite;
-}
-.voice-pill.speaking .bars i:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.voice-pill.speaking .bars i:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes talk {
-  50% {
-    height: 12px;
-  }
-}
-.voice-text {
-  max-width: 320px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ---------- paper: ask pill + note ---------- */
-
-.paper {
+.panel {
   position: fixed;
   z-index: 1000;
+  top: calc(var(--safe-top) + 12px);
+  right: calc(var(--safe-right) + 16px);
+  width: 320px;
+  max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 24px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  border-radius: 12px;
   color: var(--fg);
-  background: var(--paper);
-  box-shadow: var(--ring), var(--lift);
+  background: var(--surface);
+  box-shadow: var(--lift);
   cursor: default;
-  animation: paper-in 160ms var(--ease-out);
-}
-.paper[data-side="right"] {
-  transform-origin: left top;
-  --from: translateX(-4px);
-}
-.paper[data-side="left"] {
   transform-origin: right top;
-  --from: translateX(4px);
+  animation: pop-in 240ms var(--ease-out);
 }
-.paper[data-side="below"] {
-  transform-origin: center top;
-  --from: translateY(-4px);
-}
-.paper[data-side="above"],
-.paper[data-side="inside"] {
-  transform-origin: center bottom;
-  --from: translateY(4px);
-}
-@keyframes paper-in {
+@keyframes pop-in {
   from {
     opacity: 0;
-    transform: var(--from, none) scale(0.97);
+    transform: translateY(-6px) scale(0.96);
   }
 }
+.panel.dragging {
+  box-shadow: var(--lift), 0 24px 48px -12px rgb(0 0 0 / 0.3);
+}
 
-/* The note glides out of the way when Claude's marks land (on-screen movement: ease-in-out). */
-.paper {
-  transition: left 240ms var(--ease-in-out), top 240ms var(--ease-in-out);
-}
-.paper.dragging {
-  transition: none;
-}
-/* Paper follows the screen under it, not the system theme: white on a white page, dark on a dark editor. */
-.paper[data-tone="light"] {
-  --paper: #ffffff;
-  --fg: oklch(0.15 0 0);
-  --fg-2: rgb(0 0 0 / 0.49);
-  --fg-3: rgb(0 0 0 / 0.27);
-  --hairline: rgb(0 0 0 / 0.07);
-  --wash: rgb(0 0 0 / 0.045);
-  --on-fg: #ffffff;
-  --lift: 0 1px 2px rgb(0 0 0 / 0.06), 0 10px 28px -8px rgb(0 0 0 / 0.28);
-}
-.paper[data-tone="dark"] {
-  --paper: #1d1d1f;
-  --fg: rgb(255 255 255 / 0.92);
-  --fg-2: rgb(255 255 255 / 0.56);
-  --fg-3: rgb(255 255 255 / 0.32);
-  --hairline: rgb(255 255 255 / 0.09);
-  --wash: rgb(255 255 255 / 0.07);
-  --on-fg: #1d1d1f;
-  --lift: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.6);
-}
-.grip {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 72px;
-  height: 14px;
-  transform: translateX(-50%);
-  z-index: 2;
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px 0 14px;
   cursor: grab;
+  font: 500 11.5px/1 var(--font);
+  color: var(--fg-3);
 }
-.grip::after {
-  content: "";
-  position: absolute;
-  left: 18px;
-  right: 18px;
-  top: 5px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--fg-3);
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-.paper:hover .grip::after {
-  opacity: 1;
-}
-.paper.dragging .grip {
+.panel.dragging .panel-head {
   cursor: grabbing;
 }
-
-.paper.ask {
-  border-radius: 18px;
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fg-2);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
-.paper.note {
-  border-radius: 12px;
+/* the brand mark is the pointer itself */
+.brand-dot {
+  width: 0;
+  height: 0;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-bottom: 8px solid var(--pen);
+  transform: rotate(-35deg);
+}
+.panel-src {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* the title is handwriting: the one place the panel shares the screen's voice */
+.panel-title {
+  padding: 0 16px 12px;
+  font: 400 23px/1.25 var(--hand);
+  text-wrap: balance;
 }
 
-/* × : hidden until hover (Esc works too) */
 .close {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
   display: grid;
   place-items: center;
   border-radius: 50%;
   color: var(--fg-3);
-  opacity: 0;
-  transition: opacity 120ms ease, background-color 120ms ease;
-}
-.paper:hover .close {
-  opacity: 1;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 .close:hover {
-  color: var(--fg-2);
-  background: var(--wash);
-}
-.note > .close {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  z-index: 1;
+  color: var(--fg);
+  background: var(--surface-3);
 }
 
-/* input row (ask pill, and the note's follow-up footer) */
+/* consent: what this is, where it's from, what heycanvas will do */
+.consent {
+  padding: 0 16px 16px;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.meta span {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font: 500 11.5px/1 var(--font);
+  color: var(--fg-2);
+  background: var(--surface-2);
+}
+.plan {
+  list-style: none;
+  counter-reset: plan;
+  max-height: min(240px, 30vh);
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font: 400 13px/1.5 var(--font);
+  color: var(--fg);
+}
+.plan li {
+  counter-increment: plan;
+  display: flex;
+  gap: 8px;
+}
+.plan li::before {
+  content: counter(plan);
+  flex: none;
+  width: 14px;
+  font-weight: 500;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.plan li + li {
+  margin-top: 4px;
+}
+.fine {
+  margin: 0 0 12px;
+  font: 400 12.5px/1.55 var(--font);
+  color: var(--fg-2);
+  text-wrap: pretty;
+}
+
+/* 全部允许 */
+.allow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.allow:hover {
+  background: var(--surface-3);
+}
+.allow input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.allow b {
+  display: block;
+  font: 500 13px/18px var(--font);
+}
+.allow small {
+  display: block;
+  margin-top: 2px;
+  font: 400 11.5px/1.5 var(--font);
+  color: var(--fg-2);
+}
+.switch {
+  flex: none;
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--surface-4);
+  transition: background-color 180ms ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transition: transform 220ms var(--ease-out);
+}
+.allow input:checked + .switch {
+  background: var(--accent);
+}
+.allow input:checked + .switch::after {
+  transform: translateX(12px);
+}
+.allow input:focus-visible + .switch {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 16px 14px;
+}
+.consent .actions {
+  padding: 0;
+}
+.actions button {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font: 500 13px/1 var(--font);
+  transition: transform 120ms var(--ease-out), background-color 150ms ease, box-shadow 200ms ease;
+}
+.actions button:active {
+  transform: scale(0.97);
+}
+.actions .primary,
+.actions .soft {
+  flex: 1;
+  color: #fff;
+  background: var(--accent);
+}
+.actions .primary:hover,
+.actions .soft:hover {
+  background: var(--accent-hover);
+}
+.actions .quiet {
+  color: var(--fg);
+  background: var(--surface-3);
+}
+.actions .quiet:hover {
+  background: var(--surface-4);
+}
+
+/* progress */
+.progress {
+  height: 3px;
+  margin: 0 16px 8px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.progress i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 400ms var(--ease-in-out);
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 8px;
+  max-height: 176px;
+  overflow-y: auto;
+  /* a long list fades out at the bottom rather than cutting a line in half */
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+}
+.steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font: 400 12.5px/18px var(--font);
+  color: var(--fg-3);
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.steps .dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 600 10px/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 1px var(--surface-4);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.steps .doing {
+  color: var(--fg);
+  font-weight: 500;
+  background: var(--accent-soft);
+}
+.steps .doing .dot {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: none;
+}
+.steps .done {
+  color: var(--fg-2);
+}
+.steps .done .dot {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  box-shadow: none;
+}
+.steps .skipped .t {
+  text-decoration: line-through;
+  text-decoration-color: var(--fg-3);
+}
+
+/* what to do now */
+.say {
+  padding: 12px 16px;
+  border-top: 1px solid var(--divider);
+  font: 400 13.5px/1.6 var(--font);
+  overflow-y: auto;
+  min-height: 22px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.say:empty {
+  display: none;
+}
+.asked {
+  margin-bottom: 6px;
+  font: 500 12px/1.5 var(--font);
+  color: var(--fg-3);
+}
+
+.trusted {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 10px;
+  font: 500 11.5px/1 var(--font);
+  color: var(--accent-text);
+}
+.trusted-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-text);
+}
+.trusted .link {
+  margin-left: auto;
+  color: var(--fg-3);
+}
+
+/* question row */
 .row {
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  padding: 7px 7px 7px 14px;
+  margin: 0 8px 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  transition: box-shadow 150ms ease;
 }
-.note .row {
-  border-top: 1px solid var(--hairline);
-  padding-left: 16px;
+.row:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 60%, transparent);
 }
 .row textarea {
   flex: 1;
@@ -764,7 +723,7 @@ kbd {
   outline: none;
   background: transparent;
   color: var(--fg);
-  font: 400 13.5px/20px var(--font);
+  font: 400 13px/20px var(--font);
   max-height: 100px;
   field-sizing: content;
   padding: 2px 0;
@@ -773,9 +732,6 @@ kbd {
 .row textarea::placeholder {
   color: var(--fg-3);
 }
-.row kbd {
-  margin: 1px 2px 1px 0;
-}
 .send {
   flex: none;
   width: 24px;
@@ -783,53 +739,19 @@ kbd {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: var(--on-fg);
-  background: var(--fg);
-  transition: transform 120ms var(--ease-out);
+  color: #fff;
+  background: var(--accent);
+  transition: transform 120ms var(--ease-out), opacity 150ms ease;
+}
+.send:disabled {
+  opacity: 0;
+  cursor: default;
 }
 .send:active,
 .close:active {
   transform: scale(0.96);
 }
 
-/* note body */
-.note-body {
-  overflow-y: auto;
-  padding: 12px 32px 14px 16px;
-  font: 400 13.5px/1.6 var(--font);
-  -webkit-user-select: text;
-  user-select: text;
-  cursor: text;
-  animation: body-in 180ms var(--ease-out);
-}
-@keyframes body-in {
-  from {
-    opacity: 0;
-    filter: blur(2px);
-  }
-}
-.turn + .turn {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
-}
-.headline {
-  margin: 0 0 6px;
-  font: 400 21px/1.35 var(--hand);
-  color: var(--fg);
-  text-wrap: balance;
-}
-.q.spoken::before {
-  content: "“";
-}
-.q.spoken::after {
-  content: "”";
-}
-.q {
-  margin-bottom: 4px;
-  font: 500 12.5px/1.5 var(--font);
-  color: var(--fg-2);
-}
 .thinking {
   font-weight: 500;
   color: transparent;
@@ -852,12 +774,13 @@ kbd {
   font-size: 12.5px;
 }
 .err {
-  color: var(--fg);
+  color: var(--danger);
 }
 .link {
   margin-left: 4px;
+  color: var(--accent-text);
   text-decoration: underline;
-  text-decoration-color: var(--fg-3);
+  text-decoration-color: color-mix(in srgb, var(--accent-text) 40%, transparent);
   text-underline-offset: 2px;
 }
 
@@ -880,26 +803,28 @@ kbd {
   margin-top: 4px;
 }
 .md strong {
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--fg);
 }
 .md h1,
 .md h2,
 .md h3,
 .md h4 {
   margin: 12px 0 4px;
-  font: 500 13.5px/1.5 var(--font);
+  font: 600 13.5px/1.5 var(--font);
 }
 .md code {
   font: 400 12px/1.5 var(--mono);
   padding: 1px 5px;
   border-radius: 5px;
-  background: var(--wash);
+  color: var(--code);
+  background: var(--surface-2);
 }
 .md pre {
   margin: 0 0 8px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--wash);
+  background: var(--surface-2);
   overflow-x: auto;
 }
 .md pre code {
@@ -908,33 +833,27 @@ kbd {
   line-height: 1.55;
 }
 .md a {
-  color: var(--fg);
+  color: var(--accent-text);
   text-decoration: underline;
-  text-decoration-color: var(--fg-3);
+  text-decoration-color: color-mix(in srgb, var(--accent-text) 40%, transparent);
   text-underline-offset: 2px;
 }
 .md hr {
   border: none;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--divider);
   margin: 12px 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .guide-mark.live rect,
-  .guide-mark.live circle,
-  .guide-spot.on {
+  .act-target {
     animation: none;
   }
-  .guide-ring {
-    animation: none;
-  }
-  .ai-tag.in {
-    transition: opacity 140ms ease;
-    transform: rotate(var(--tilt, -2deg));
-  }
-  .paper,
-  .note-body {
+  .panel,
+  .act-ask {
     animation: fade-in 140ms ease;
+  }
+  .progress i {
+    transition: none;
   }
   .thinking {
     animation: none;
@@ -943,7 +862,8 @@ kbd {
   }
   .send:active,
   .close:active,
-  .pen-pill:active {
+  .actions button:active,
+  .act-ask button:active {
     transform: none;
   }
 }
@@ -951,4 +871,542 @@ kbd {
   from {
     opacity: 0;
   }
+}
+
+/* ---------- notes: every surface is a small window (html.notes) ----------
+   Studied from heyclicky's "notes" card: a warm title bar with traffic lights, a crisp dark edge, a white page,
+   large soft-grey text, and the words that matter in black on highlighter yellow. Handwriting is the signature only. */
+
+.notes {
+  --font: "Inter Variable", "PingFang SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --win: #ffffff;
+  --win-bar: linear-gradient(#f2edd6, #e4ddc0);
+  --win-bar-line: rgb(0 0 0 / 0.1);
+  --win-edge: #1f1f1f;
+  --win-title: #8a8a86;
+  --text: #7c7c7c;
+  --strong: #111111;
+  --mark: #fff3a8;
+  --hush: rgb(0 0 0 / 0.045);
+  --hush-2: rgb(0 0 0 / 0.08);
+  --rule: rgb(0 0 0 / 0.08);
+  --ink-btn: #141414;
+  --ink-btn-text: #ffffff;
+  --win-shadow: 0 0 0 1.5px var(--win-edge), 0 22px 44px -16px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.08);
+}
+@media (prefers-color-scheme: dark) {
+  .notes {
+    --win: #1d1d1f;
+    --win-bar: linear-gradient(#3a372b, #2f2c22);
+    --win-bar-line: rgb(255 255 255 / 0.06);
+    --win-edge: #000000;
+    --win-title: #a39f8d;
+    --text: #a1a1a6;
+    --strong: #f5f5f7;
+    --mark: rgb(255 228 92 / 0.3);
+    --hush: rgb(255 255 255 / 0.05);
+    --hush-2: rgb(255 255 255 / 0.09);
+    --rule: rgb(255 255 255 / 0.08);
+    --ink-btn: #f5f5f7;
+    --ink-btn-text: #111111;
+    --win-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 0 2px #000, 0 24px 48px -16px rgb(0 0 0 / 0.7);
+  }
+}
+
+/* the window */
+.notes .panel {
+  width: 340px;
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--win);
+  box-shadow: var(--win-shadow);
+}
+.notes .panel.dragging {
+  box-shadow: var(--win-shadow), 0 30px 60px -20px rgb(0 0 0 / 0.35);
+}
+.notes .panel-head {
+  position: relative;
+  height: 34px;
+  padding: 0 12px;
+  gap: 10px;
+  background: var(--win-bar);
+  border-bottom: 1px solid var(--win-bar-line);
+  font: 500 12px/1 var(--font);
+  color: var(--win-title);
+}
+.notes .panel.folded .panel-head {
+  border-bottom: none;
+}
+.lights {
+  display: flex;
+  gap: 7px;
+  flex: none;
+}
+.light {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: transparent;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.18);
+  transition: color 120ms ease;
+}
+.light.red {
+  background: #ff5f57;
+}
+.light.yellow {
+  background: #febc2e;
+}
+.light.green {
+  background: #28c840;
+}
+.light svg {
+  width: 7px;
+  height: 7px;
+}
+.lights:hover .light {
+  color: rgb(0 0 0 / 0.55);
+}
+/* the signature: heycanvas in the hand, centred like a window title */
+.notes .brand {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  font: 400 17px/1 var(--hand);
+  color: var(--strong);
+  pointer-events: none;
+}
+.notes .panel-src {
+  text-align: right;
+  font-weight: 400;
+}
+
+.notes .panel-title {
+  padding: 16px 18px 10px;
+  font: 600 19px/1.35 var(--font);
+  letter-spacing: -0.015em;
+  color: var(--strong);
+}
+
+/* start card */
+.notes .consent {
+  padding: 0 18px 18px;
+}
+.notes .meta {
+  gap: 0;
+  margin-bottom: 14px;
+}
+.notes .meta span {
+  height: auto;
+  padding: 0;
+  font: 400 13px/1.5 var(--font);
+  color: var(--text);
+  background: none;
+}
+.notes .meta span + span::before {
+  content: "·";
+  margin: 0 7px;
+}
+.notes .plan {
+  padding: 0;
+  margin-bottom: 14px;
+  font: 400 14.5px/1.55 var(--font);
+  color: var(--text);
+  background: none;
+}
+.notes .plan li::before {
+  color: var(--text);
+  opacity: 0.7;
+}
+.notes .fine {
+  font: 400 13.5px/1.6 var(--font);
+  color: var(--text);
+}
+.notes .allow {
+  background: var(--hush);
+  border-radius: 10px;
+}
+.notes .allow:hover {
+  background: var(--hush-2);
+}
+.notes .allow b {
+  color: var(--strong);
+  font-size: 14px;
+}
+.notes .allow small {
+  color: var(--text);
+  font-size: 12.5px;
+}
+.notes .switch {
+  background: var(--hush-2);
+}
+.notes .allow input:checked + .switch {
+  background: var(--strong);
+}
+.notes .allow input:checked + .switch::after {
+  background: var(--win);
+}
+
+/* buttons: ink-filled for the main one, a hairline for the rest */
+.notes .actions {
+  padding: 2px 18px 16px;
+}
+.notes .consent .actions {
+  padding: 0;
+}
+.notes .actions button,
+.notes .act-ask button {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font: 500 13.5px/1 var(--font);
+  color: var(--strong);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hush-2);
+}
+.notes .actions .primary,
+.notes .actions .soft,
+.notes .act-yes {
+  color: var(--ink-btn-text);
+  background: var(--ink-btn);
+  box-shadow: none;
+}
+.notes .actions .primary:hover,
+.notes .actions .soft:hover,
+.notes .act-yes:hover {
+  background: color-mix(in srgb, var(--ink-btn) 82%, var(--win));
+}
+.notes .actions .quiet:hover,
+.notes .act-all:hover {
+  background: var(--hush);
+}
+
+/* the plan while running: the current step is highlighted like a marked sentence */
+.notes .progress {
+  display: none;
+}
+.notes .steps {
+  padding: 0 10px 10px;
+}
+.notes .steps li {
+  font: 400 14px/20px var(--font);
+  color: var(--text);
+  padding: 5px 8px;
+}
+.notes .steps .dot {
+  font: 500 10.5px/1 var(--font);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hush-2);
+}
+.notes .steps .doing {
+  color: var(--strong);
+  font-weight: 400;
+  background: none;
+}
+.notes .steps .doing .t {
+  background: var(--mark);
+  padding: 1px 3px;
+  margin: -1px -3px;
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.notes .steps .doing .dot {
+  color: var(--ink-btn-text);
+  background: var(--strong);
+  box-shadow: none;
+}
+.notes .steps .done .dot {
+  background: none;
+  box-shadow: none;
+}
+
+/* Claude's words: big soft grey, the important part marked */
+.notes .say {
+  padding: 14px 18px;
+  font: 400 15.5px/1.6 var(--font);
+  color: var(--text);
+  border-top: 1px solid var(--rule);
+}
+.notes .md strong {
+  font-weight: 400;
+  color: var(--strong);
+  background: var(--mark);
+  padding: 1px 3px;
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.notes .md code {
+  background: var(--hush);
+  color: var(--strong);
+}
+.notes .asked {
+  color: var(--text);
+  opacity: 0.8;
+}
+.notes .trusted {
+  color: var(--strong);
+}
+.notes .trusted-dot {
+  background: #28c840;
+}
+.notes .row {
+  margin: 0 12px 12px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hush-2);
+  border-radius: 10px;
+}
+.notes .row:focus-within {
+  box-shadow: inset 0 0 0 1px var(--strong);
+}
+.notes .row textarea {
+  color: var(--strong);
+  font-family: var(--font);
+}
+.notes .send {
+  color: var(--ink-btn-text);
+  background: var(--ink-btn);
+}
+
+/* the approval bubble: a tiny window too */
+.notes .act-ask {
+  height: 44px;
+  padding: 0 6px 0 14px;
+  border-radius: 12px;
+  font: 500 13.5px/1 var(--font);
+  color: var(--strong);
+  background: var(--win);
+  box-shadow: var(--win-shadow);
+}
+.notes .act-ask button {
+  height: 30px;
+  padding: 0 12px;
+}
+.notes .act-no {
+  box-shadow: none !important;
+  color: var(--text) !important;
+}
+
+/* ---------- recording a tutorial (DESIGN.md "Recording") ---------- */
+
+/* while recording: a little window tab at the top of the screen */
+.rec-bar {
+  position: fixed;
+  z-index: 1005;
+  top: calc(var(--safe-top) + 10px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 6px 0 14px;
+  font: 400 13.5px/1 var(--font);
+  color: var(--text);
+  background: var(--win);
+  border-radius: 12px;
+  box-shadow: var(--win-shadow);
+  animation: pop-in 220ms var(--ease-out);
+  white-space: nowrap;
+}
+.rec-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff5f57;
+  animation: rec-pulse 1.4s ease-in-out infinite;
+}
+@keyframes rec-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.rec-what {
+  font-weight: 600;
+  color: var(--strong);
+}
+.rec-count {
+  margin-right: 6px;
+}
+.rec-btn {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 8px;
+  font: 500 13px/1 var(--font);
+  color: var(--strong);
+  box-shadow: inset 0 0 0 1px var(--hush-2);
+  transition: transform 120ms var(--ease-out), background-color 150ms ease;
+}
+.rec-btn.primary {
+  color: var(--ink-btn-text);
+  background: var(--ink-btn);
+  box-shadow: none;
+}
+.rec-btn:not(.primary):hover {
+  background: var(--hush);
+}
+.rec-btn:active {
+  transform: scale(0.97);
+}
+
+/* after recording: the review, a notes window */
+.rec-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1006;
+  display: grid;
+  place-items: center;
+  padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px);
+  background: rgb(0 0 0 / 0.25);
+  animation: fade-in 160ms ease;
+}
+.rec-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--win);
+  border-radius: 12px;
+  box-shadow: var(--win-shadow);
+  font-family: var(--font);
+  -webkit-user-select: text;
+  user-select: text;
+  animation: pop-in 240ms var(--ease-out);
+}
+.rec-sheet .panel-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  cursor: default;
+}
+.rec-scroll {
+  overflow-y: auto;
+  padding: 18px 26px 8px;
+}
+.rec-sheet input,
+.rec-sheet textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font-family: var(--font);
+  field-sizing: content;
+  cursor: text;
+  border-radius: 3px;
+}
+.rec-title {
+  font: 600 24px/1.3 var(--font) !important;
+  letter-spacing: -0.02em;
+  color: var(--strong);
+  padding: 2px 0;
+}
+.rec-goal {
+  margin: 6px 0 14px;
+  font: 400 16px/1.55 var(--font) !important;
+  color: var(--text);
+}
+.rec-sheet input:focus,
+.rec-sheet textarea:focus {
+  background: var(--mark);
+  color: var(--strong);
+}
+.rec-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rec-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--rule);
+}
+.rec-n {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  display: grid;
+  place-items: center;
+  font: 600 12px/1 var(--font);
+  color: var(--ink-btn-text);
+  background: var(--strong);
+  border-radius: 50%;
+}
+.rec-body {
+  flex: 1;
+  min-width: 0;
+}
+.rec-body textarea {
+  font: 400 17px/1.5 var(--font);
+  color: var(--strong);
+  padding: 1px 4px;
+  margin: 0 -4px 10px;
+}
+.rec-body img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--hush-2), 0 10px 24px -14px rgb(0 0 0 / 0.4);
+}
+.rec-img-wait {
+  height: 120px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--hush);
+}
+.rec-del {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text);
+}
+.rec-del:hover {
+  color: #ff5f57;
+  background: var(--hush);
+}
+.rec-empty {
+  padding: 24px 0;
+  font-size: 15px;
+}
+.rec-foot {
+  flex: none;
+  padding: 12px 26px 16px;
+  border-top: 1px solid var(--rule);
+}
+.rec-foot .actions {
+  padding: 0;
+}
+.rec-saved,
+.rec-foot .err {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+}
+.rec-saved {
+  color: var(--strong);
+}
+.rec-saved::before {
+  content: "✓ ";
+  color: #28c840;
+}
+.rec-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+}
+.rec-sheet .actions button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }

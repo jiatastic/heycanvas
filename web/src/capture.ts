@@ -73,12 +73,7 @@ export function samplers(shot: HTMLImageElement) {
   return { lumAt, busyIn };
 }
 
-/**
- * Screenshot + the user's ink -> images for the model:
- *   1. whole screen with the marks (downscaled)
- *   2. full-res crop around the marks (when they don't cover most of the screen)
- * `marks` is in CSS px; the ink canvas covers the viewport.
- */
+/** A screenshot prepared for the model (downscaled), plus samplers over it for placing drawings. */
 export type Shot = {
   images: ImagePart[];
   imageW: number;
@@ -87,35 +82,13 @@ export type Shot = {
   busyIn: (r: Rect) => number;
 };
 
-export async function buildImages(shotUrl: string, ink: HTMLCanvasElement, marks: Rect | null): Promise<Shot> {
+export async function buildImages(shotUrl: string): Promise<Shot> {
   const shot = await loadImage(shotUrl);
-  const W = shot.naturalWidth;
-  const H = shot.naturalHeight;
-
   const full = document.createElement("canvas");
-  full.width = W;
-  full.height = H;
-  const ctx = full.getContext("2d")!;
-  ctx.drawImage(shot, 0, 0);
-  if (marks) ctx.drawImage(ink, 0, 0, W, H);
-
+  full.width = shot.naturalWidth;
+  full.height = shot.naturalHeight;
+  full.getContext("2d")!.drawImage(shot, 0, 0);
   const { lumAt, busyIn } = samplers(shot);
   const images = [encode(fit(full, MAX_EDGE), 0.85)];
-  const result = { images, imageW: images[0].width!, imageH: images[0].height!, lumAt, busyIn };
-  if (!marks) return result;
-
-  const s = W / window.innerWidth;
-  const pad = 48 * s;
-  const x0 = Math.max(0, Math.floor(marks.x * s - pad));
-  const y0 = Math.max(0, Math.floor(marks.y * s - pad));
-  const x1 = Math.min(W, Math.ceil((marks.x + marks.w) * s + pad));
-  const y1 = Math.min(H, Math.ceil((marks.y + marks.h) * s + pad));
-  if (x1 > x0 && y1 > y0 && (x1 - x0) * (y1 - y0) < 0.6 * W * H) {
-    const crop = document.createElement("canvas");
-    crop.width = x1 - x0;
-    crop.height = y1 - y0;
-    crop.getContext("2d")!.drawImage(full, x0, y0, crop.width, crop.height, 0, 0, crop.width, crop.height);
-    images.push(encode(fit(crop, MAX_EDGE), 0.92));
-  }
-  return result;
+  return { images, imageW: images[0].width!, imageH: images[0].height!, lumAt, busyIn };
 }

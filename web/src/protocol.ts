@@ -15,10 +15,6 @@ export type ScreenContext = {
   bundleId?: string;
   windowTitle?: string;
   url?: string;
-  /** Mouse pointer in Image-1 pixels, sent when the user didn't draw (pointing with the mouse instead). */
-  pointer?: { x: number; y: number };
-  /** The question was spoken and machine-transcribed (may contain recognition mistakes). */
-  spoken?: boolean;
   /** Frontmost app's process id, and whether Cua Driver is available to read/drive it. */
   pid?: number;
   cua?: boolean;
@@ -60,30 +56,40 @@ export type Insets = { top: number; bottom: number; left: number; right: number 
 /** Rect in CSS px, origin top-left of the overlay. */
 export type HitRect = { x: number; y: number; w: number; h: number };
 
+/** Where the overlay is and what the user is in. */
+export type ScreenInfo = {
+  context?: ScreenContext;
+  insets?: Insets;
+  cursor: { x: number; y: number };
+  /** This display's top-left in global coordinates (Cua element frames are global). */
+  origin?: { x: number; y: number };
+};
+
 export type NativeToWeb =
-  /** ⌃⌥ went down (alone). The overlay now takes the mouse. `cursor` in CSS px. */
-  | { type: "hold.start"; context?: ScreenContext; insets?: Insets; cursor: { x: number; y: number } }
-  /** ⌃⌥ released after `ms`, with what was said while holding (may be empty). */
-  | { type: "hold.end"; ms: number; transcript?: string }
-  /** Live speech while ⌃⌥ is held. */
-  | { type: "voice.partial"; text: string }
-  /** Voice mode: the user finished a sentence (screen info as of now). */
-  | { type: "voice.utterance"; text: string; context?: ScreenContext; insets?: Insets; cursor: { x: number; y: number } }
-  /** Teaching mode: the user clicked (CSS px in the overlay) / pressed Return while a step waits. */
-  | { type: "user.click"; x: number; y: number }
+  /** A tutorial was opened (heycanvas:// link, file, or a built-in sample). `source` is what to show as its origin. */
+  | ({ type: "lesson.open"; source: string; text: string; trusted?: boolean } & ScreenInfo)
+  /** A tutorial link couldn't be loaded. */
+  | { type: "lesson.error"; message: string }
+  /** The user switched apps (keeps find_ui pointed at the right app). */
+  | { type: "context"; context: ScreenContext }
+  /** A step is waiting and the user did something (points in CSS px in the overlay). Typing is counted, never read. */
+  | { type: "user.click"; x: number; y: number; count?: number }
+  | { type: "user.rightclick"; x: number; y: number }
+  | { type: "user.drag"; from: { x: number; y: number }; to: { x: number; y: number } }
   | { type: "user.return" }
-  /** Claude started / stopped talking out loud. */
-  | { type: "speaking"; on: boolean }
-  | { type: "voice.level"; level: number }
-  /** Another key was pressed during the hold: it was a shortcut, not for us. */
-  | { type: "hold.cancel" }
-  /** Menu bar "pen mode": toggle sticky drawing (double-tap ⌃⌥ does the same, detected in web). */
-  | { type: "pen.toggle"; context?: ScreenContext; insets?: Insets; cursor: { x: number; y: number } }
+  | { type: "user.keys"; keys: string }
+  | { type: "user.typed"; count: number }
+  | { type: "user.scroll" }
+  /** Recording a tutorial started (with the screen it's on) / stopped from the menu. */
+  | ({ type: "record.state"; on: boolean } & Partial<ScreenInfo>)
+  /** One recorded action: see RecEvent in recording.ts. */
+  | ({ type: "record.event" } & Record<string, unknown>)
+  | { type: "record.saved"; ok: boolean; path?: string; error?: string }
   /** The overlay is now the key window; DOM focus will receive typing. */
   | { type: "focus.ok" }
   | { type: "capture.result"; reqId: string; ok: true; dataUrl: string }
   | { type: "capture.result"; reqId: string; ok: false; error: string; permission?: boolean }
-  | { type: "scroll.result" | "click.result" | "type.result"; reqId: string; ok: boolean; error?: string }
+  | { type: "scroll.result" | "click.result" | "type.result" | "open.result"; reqId: string; ok: boolean; error?: string }
   | { type: "cua.result"; reqId: string; ok: boolean; text: string }
   | { type: "core"; payload: CoreToShell };
 
@@ -103,15 +109,13 @@ export type WebToNative =
   | { type: "click"; reqId: string; x: number; y: number }
   /** Type into the focused app. Only after the user approved it. */
   | { type: "type"; reqId: string; text: string; submit: boolean }
+  /** Open an http(s) link in the user's browser. Only after the user approved it. */
+  | { type: "openURL"; reqId: string; url: string }
   | { type: "core"; payload: ShellToCore }
   | { type: "openPermissionSettings" }
-  /** Teaching mode: report the user's clicks / Return while a step waits (and only then). */
+  /** Report the user's clicks / Return while a step waits (and only then). */
   | { type: "watchUser"; on: boolean }
-  /** Voice mode on/off (always listening). */
-  | { type: "voiceMode"; on: boolean }
-  /** Claude is answering: pause listening so it doesn't hear itself. */
-  | { type: "busy"; on: boolean }
-  /** Read this sentence out loud (queued). */
-  | { type: "speak"; text: string }
-  | { type: "speak.stop" }
+  /** The recorder's 完成/取消 (the shell stops watching) and its 保存 (files written to ~/Documents/heycanvas 教程/<folder>). */
+  | { type: "record.stop" }
+  | { type: "record.save"; folder: string; files: ({ name: string; text: string } | { name: string; dataUrl: string })[] }
   | { type: "log"; message: string };
