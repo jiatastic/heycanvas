@@ -31,17 +31,17 @@ function openSession(sessionId: string): ClaudeSession | null {
   }
 }
 
-// ---------- Canvas MCP: the agent's eyes and hands on the screen ----------
+// ---------- Canvas MCP: the tutor's eyes and hands on the screen ----------
 const pendingTools = new Map<string, (r: { content: ToolContent[]; isError?: boolean }) => void>();
 let callSeq = 0;
 const mcp = startMcpServer((name, args) => {
   const callId = `t${++callSeq}`;
   return new Promise((resolve) => {
-    // guide_step waits for the user (~90s); approvals wait up to 30s.
-    const limit = name === "guide_step" ? 120_000 : name === "click" || name === "type" ? 60_000 : 30_000;
+    // guide_step waits for the learner (~3 min); approvals wait up to 60s.
+    const limit = name === "guide_step" ? 200_000 : name === "click" || name === "type" || name === "open_url" ? 90_000 : 30_000;
     const timer = setTimeout(() => {
       pendingTools.delete(callId);
-      resolve({ content: [{ type: "text", text: "Canvas didn't answer in time (the overlay may be closed)." }], isError: true });
+      resolve({ content: [{ type: "text", text: "heycanvas didn't answer in time (the lesson may have been closed)." }], isError: true });
     }, limit);
     pendingTools.set(callId, (r) => {
       clearTimeout(timer);

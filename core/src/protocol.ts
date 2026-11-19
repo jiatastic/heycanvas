@@ -16,14 +16,10 @@ export type ScreenContext = {
   bundleId?: string;
   windowTitle?: string;
   url?: string;
-  /** Mouse pointer in Image-1 pixels, sent when the user didn't draw (pointing with the mouse instead). */
-  pointer?: { x: number; y: number };
-  /** The question was spoken and machine-transcribed (may contain recognition mistakes). */
-  spoken?: boolean;
 };
 
 export type ShellToCore =
-  /** Canvas opened: start (prewarm) an agent process for this session. */
+  /** A lesson is about to start: start (prewarm) an agent process for this session. */
   | { type: "session.open"; sessionId: string }
   | {
       type: "ask";

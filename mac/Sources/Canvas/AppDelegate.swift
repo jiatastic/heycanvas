@@ -1,24 +1,22 @@
 import AppKit
+import UniformTypeIdentifiers
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var core: CoreProcess!
     private var overlay: OverlayController!
-    private let hold = HoldKeyMonitor()
-    private var holdRetry: Timer?
-    private var inputMonitoringItem: NSMenuItem!
-    private var languageItems: [NSMenuItem] = []
-    private var speakItem: NSMenuItem!
-    private var fishItem: NSMenuItem!
-    private var systemVoiceItem: NSMenuItem!
-    private var fishVoiceItem: NSMenuItem!
-    private var fishKeyItem: NSMenuItem!
-    private var fishPresetItems: [NSMenuItem] = []
-    private var builtInMicItem: NSMenuItem!
-    private var senseVoiceItem: NSMenuItem!
-    private var whisperItem: NSMenuItem!
-    private var systemMicItem: NSMenuItem!
-    private let languages: [(title: String, id: String?)] = [("自动（中英都行）", nil), ("中文（普通话）", "zh-CN"), ("English", "en-US")]
+    private let watcher = UserWatcher()
+    private var accessibilityItem: NSMenuItem!
+    private var recordItem: NSMenuItem!
+    /// Links that arrived before the overlay was ready (heycanvas:// launched the app).
+    private var pendingLinks: [URL] = []
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Register for heycanvas:// before launch finishes, so the link that started us isn't lost.
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(handleURLEvent(_:reply:)),
+            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         core = CoreProcess()
@@ -26,138 +24,119 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         core.onLine = { [weak self] line in self?.overlay.forwardFromCore(line) }
         core.start()
 
-        hold.onStart = { [weak self] in self?.overlay.holdStart() }
-        hold.onEnd = { [weak self] seconds in self?.overlay.holdEnd(after: seconds) }
-        hold.onCancel = { [weak self] in self?.overlay.holdCancel() }
-        hold.onMouseDown = { [weak self] p in self?.overlay.userClicked(at: p) }
-        hold.onReturn = { [weak self] in self?.overlay.userPressedReturn() }
-        overlay.onWatchUser = { [weak self] on in self?.hold.watchUser = on }
+        watcher.onEvent = { [weak self] e in self?.overlay.user(e) }
+        watcher.onPress = { [weak self] p in self?.overlay.pressed(at: p) }
+        overlay.onWatchUser = { [weak self] on in self?.watcher.watching = on }
 
         setUpStatusItem()
-        overlay.speaker.onError = { [weak self] message in
-            Log.write("speaker: \(message)")
-            self?.refreshMenu()
-        }
-        startHoldMonitor()
-
-        VoiceInput.requestPermissions()
-        startSpeechEngine()
         Self.askForAccessibility(force: false)
 
-        // Ask for Screen Recording once, up front. Later failures show a settings link in the card.
+        // Ask for Screen Recording once, up front (the tutor has to see the screen). Later failures show a settings link in the panel.
         let asked = "askedScreenRecording"
         if !CGPreflightScreenCaptureAccess(), !UserDefaults.standard.bool(forKey: asked) {
             UserDefaults.standard.set(true, forKey: asked)
             CGRequestScreenCaptureAccess()
         }
+
+        let links = pendingLinks
+        pendingLinks.removeAll()
+        links.forEach(openLink)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         core.stop()
-        Whisper.shared.stop()
+        CuaHost.shared.stop()
     }
 
-    /// The ⌃⌥ tap needs Input Monitoring. Without it, tapCreate can still *succeed* but the
-    /// real keyboard's events are silently filtered out — so check the permission itself,
-    /// ask for it, and (re)create the tap once it's granted.
-    private func startHoldMonitor() {
-        let allowed = CGPreflightListenEventAccess()
-        Log.write("input monitoring allowed=\(allowed) accessibility=\(AXIsProcessTrusted())")
-        if allowed, hold.start() {
-            Log.write("⌃⌥ monitor running")
-            holdRetry?.invalidate()
-            holdRetry = nil
-        } else {
-            if !allowed { CGRequestListenEventAccess() }
-            if holdRetry == nil {
-                holdRetry = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-                    guard let self, CGPreflightListenEventAccess() else { return }
-                    self.hold.stop()
-                    guard self.hold.start() else { return }
-                    Log.write("input monitoring granted, ⌃⌥ monitor running")
-                    self.holdRetry?.invalidate()
-                    self.holdRetry = nil
-                    self.refreshMenu()
-                }
-            }
-        }
-        refreshMenu()
+    // MARK: - Opening tutorials
+
+    @objc private func handleURLEvent(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let s = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue, let url = URL(string: s) else { return }
+        if overlay == nil { pendingLinks.append(url) } else { openLink(url) }
     }
+
+    private func openLink(_ url: URL) {
+        Log.write("open link: \(url.scheme ?? "")://\(url.host ?? "")\(url.path)")
+        // heycanvas://record starts recording a tutorial (the website's "录一个" button, or a test).
+        if url.host == "record" { return overlay.recording ? () : toggleRecording() }
+        LessonLoader.open(link: url) { [weak self] result in self?.show(result) }
+    }
+
+    private func show(_ result: Result<LessonLoader.Loaded, Error>) {
+        switch result {
+        case .success(let lesson):
+            overlay.openLesson(lesson)
+        case .failure(let error):
+            Log.write("lesson failed: \(error.localizedDescription)")
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "打不开这个教程"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    @objc private func openSample(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        // Let the menu close first so the panel isn't under it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.show(Result { try LessonLoader.sample(id) }) }
+    }
+
+    @objc private func openFile() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = "打开教程"
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .plainText]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        show(Result { try LessonLoader.file(url) })
+    }
+
+    @objc private func openLinkFromClipboard() {
+        guard let s = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else {
+            return show(.failure(LessonLoader.Failure.badLink))
+        }
+        // Accept a heycanvas:// link, a heycanvas web page link (…/t#…), or a plain https link to a tutorial file.
+        if s.hasPrefix("heycanvas://"), let url = URL(string: s) { return openLink(url) }
+        if let url = URL(string: s), let app = LessonLoader.appLink(fromWeb: url) { return openLink(app) }
+        var c = URLComponents(string: "heycanvas://lesson")!
+        c.queryItems = [URLQueryItem(name: "src", value: s)]
+        openLink(c.url!)
+    }
+
+    // MARK: - Menu
 
     private func setUpStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "scribble.variable", accessibilityDescription: "Canvas")
+        statusItem.button?.image = NSImage(systemSymbolName: "scribble.variable", accessibilityDescription: "heycanvas")
 
         let menu = NSMenu()
-        let tapTo = menu.addItem(withTitle: "轻点 ⌃⌥：语音模式（一直听）", action: nil, keyEquivalent: "")
-        tapTo.isEnabled = false
-        let howTo = menu.addItem(withTitle: "按住 ⌃⌥：画圈、说话，松开提问", action: nil, keyEquivalent: "")
-        howTo.isEnabled = false
-        menu.addItem(withTitle: "画笔模式（不按键也能画）", action: #selector(togglePen), keyEquivalent: "").target = self
-        speakItem = menu.addItem(withTitle: "用语音回答", action: #selector(toggleSpeak), keyEquivalent: "")
-        speakItem.target = self
-        let ttsMenu = NSMenu()
-        fishItem = ttsMenu.addItem(withTitle: "Fish Audio（像真人）", action: #selector(pickVoiceEngine(_:)), keyEquivalent: "")
-        fishItem.representedObject = VoiceEngine.fish.rawValue
-        fishItem.target = self
-        systemVoiceItem = ttsMenu.addItem(withTitle: "系统声音（离线）", action: #selector(pickVoiceEngine(_:)), keyEquivalent: "")
-        systemVoiceItem.representedObject = VoiceEngine.system.rawValue
-        systemVoiceItem.target = self
-        ttsMenu.addItem(.separator())
-        fishVoiceItem = ttsMenu.addItem(withTitle: "", action: nil, keyEquivalent: "")
-        fishVoiceItem.isEnabled = false
-        fishKeyItem = ttsMenu.addItem(withTitle: "", action: #selector(enterFishKey), keyEquivalent: "")
-        fishKeyItem.target = self
-        for (i, v) in Speaker.presets.enumerated() {
-            let item = ttsMenu.addItem(withTitle: "    " + v.title, action: #selector(pickFishPreset(_:)), keyEquivalent: "")
-            item.tag = i
+        let how = menu.addItem(withTitle: "点开别人发来的教程链接就会开始", action: nil, keyEquivalent: "")
+        how.isEnabled = false
+        menu.addItem(withTitle: "打开剪贴板里的教程链接", action: #selector(openLinkFromClipboard), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "打开教程文件…", action: #selector(openFile), keyEquivalent: "o").target = self
+        let samples = NSMenu()
+        for s in LessonLoader.samples() {
+            let item = samples.addItem(withTitle: s.title, action: #selector(openSample(_:)), keyEquivalent: "")
+            item.representedObject = s.id
             item.target = self
-            fishPresetItems.append(item)
         }
-        ttsMenu.addItem(withTitle: "    其他声音（粘贴声音 ID）…", action: #selector(enterFishVoice), keyEquivalent: "").target = self
-        ttsMenu.addItem(withTitle: "打开 Fish 声音库", action: #selector(openFishLibrary), keyEquivalent: "").target = self
-        let ttsItem = menu.addItem(withTitle: "回答的声音", action: nil, keyEquivalent: "")
-        menu.setSubmenu(ttsMenu, for: ttsItem)
+        menu.setSubmenu(samples, for: menu.addItem(withTitle: "示例教程", action: nil, keyEquivalent: ""))
         menu.addItem(.separator())
-        let langMenu = NSMenu()
-        for (i, lang) in languages.enumerated() {
-            let item = langMenu.addItem(withTitle: lang.title, action: #selector(pickLanguage(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = i
-            languageItems.append(item)
-        }
-        let langItem = menu.addItem(withTitle: "语音语言", action: nil, keyEquivalent: "")
-        menu.setSubmenu(langMenu, for: langItem)
-        let micMenu = NSMenu()
-        builtInMicItem = micMenu.addItem(withTitle: "内置麦克风（推荐）", action: #selector(pickMic(_:)), keyEquivalent: "")
-        builtInMicItem.tag = 1
-        builtInMicItem.target = self
-        systemMicItem = micMenu.addItem(withTitle: "跟随系统（含蓝牙耳机）", action: #selector(pickMic(_:)), keyEquivalent: "")
-        systemMicItem.tag = 0
-        systemMicItem.target = self
-        let micItem = menu.addItem(withTitle: "麦克风", action: nil, keyEquivalent: "")
-        menu.setSubmenu(micMenu, for: micItem)
-        let engineMenu = NSMenu()
-        senseVoiceItem = engineMenu.addItem(withTitle: "SenseVoice（快，默认）", action: #selector(pickEngine(_:)), keyEquivalent: "")
-        senseVoiceItem.representedObject = SpeechEngine.senseVoice.rawValue
-        senseVoiceItem.target = self
-        whisperItem = engineMenu.addItem(withTitle: "Whisper（更准，较慢）", action: #selector(pickEngine(_:)), keyEquivalent: "")
-        whisperItem.representedObject = SpeechEngine.whisper.rawValue
-        whisperItem.target = self
-        let engineItem = menu.addItem(withTitle: "识别引擎", action: nil, keyEquivalent: "")
-        menu.setSubmenu(engineMenu, for: engineItem)
+        recordItem = menu.addItem(withTitle: "录制教程…", action: #selector(toggleRecording), keyEquivalent: "r")
+        recordItem.target = self
         menu.addItem(.separator())
-        inputMonitoringItem = menu.addItem(withTitle: "", action: #selector(openInputMonitoring), keyEquivalent: "")
-        inputMonitoringItem.target = self
+        accessibilityItem = menu.addItem(withTitle: "", action: #selector(openAccessibility), keyEquivalent: "")
+        accessibilityItem.target = self
         menu.addItem(withTitle: "屏幕录制权限…", action: #selector(openScreenRecording), keyEquivalent: "").target = self
         menu.addItem(withTitle: "重启 AI 核心", action: #selector(restartCore), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出 Canvas", action: #selector(quit), keyEquivalent: "q").target = self
+        menu.addItem(withTitle: "退出 heycanvas", action: #selector(quit), keyEquivalent: "q").target = self
+        menu.delegate = self
         statusItem.menu = menu
-        refreshMenu()
     }
 
-    /// Accessibility lets Canvas post scroll (and later click) events for the agent. Prompt once, or on demand.
+    /// Accessibility lets heycanvas read buttons, notice Return, and (when the learner asks) click and type.
     static func askForAccessibility(force: Bool) {
         let key = "askedAccessibility"
         guard !AXIsProcessTrusted(), force || !UserDefaults.standard.bool(forKey: key) else { return }
@@ -166,128 +145,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = AXIsProcessTrustedWithOptions(opts)
     }
 
-    /// Only the chosen engine runs: Whisper's server holds ~600MB, SenseVoice ~250MB on the Neural Engine.
-    private func startSpeechEngine() {
-        switch SpeechEngine.chosen {
-        case .senseVoice:
-            Whisper.shared.stop()
-            SenseVoiceRunner.shared.load()
-        case .whisper:
-            Whisper.shared.start()
+    /// Record a tutorial: do the task once, each action becomes a step with a screenshot.
+    @objc private func toggleRecording() {
+        if overlay.recording { return overlay.stopRecording(notifyWeb: true) }
+        guard AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "录制需要两个权限"
+            alert.informativeText = "「屏幕录制」用来给每一步截图，「辅助功能」用来认出你点的是哪个按钮。在系统设置里打开后，退出并重新打开 heycanvas。"
+            alert.addButton(withTitle: "打开系统设置")
+            alert.addButton(withTitle: "取消")
+            if alert.runModal() == .alertFirstButtonReturn { OverlayController.openSettings(AXIsProcessTrusted() ? "Privacy_ScreenCapture" : "Privacy_Accessibility") }
+            return
         }
+        overlay.startRecording()
     }
 
-    @objc private func pickEngine(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let engine = SpeechEngine(rawValue: raw) else { return }
-        SpeechEngine.chosen = engine
-        Log.write("speech engine: \(raw)")
-        startSpeechEngine()
-        refreshMenu()
-    }
-
-    @objc private func pickMic(_ sender: NSMenuItem) {
-        VoiceInput.preferBuiltInMic = sender.tag == 1
-        refreshMenu()
-    }
-
-    @objc private func pickVoiceEngine(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let engine = VoiceEngine(rawValue: raw) else { return }
-        VoiceEngine.chosen = engine
-        if engine == .fish, Speaker.fishKey == nil { enterFishKey() }
-        refreshMenu()
-    }
-
-    /// One text field in a small alert; nil when cancelled.
-    private func ask(_ title: String, _ info: String, secure: Bool, value: String = "") -> String? {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = info
-        let field: NSTextField = secure ? NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24)) : NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        field.stringValue = value
-        alert.accessoryView = field
-        alert.addButton(withTitle: "保存")
-        alert.addButton(withTitle: "取消")
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    @objc private func enterFishKey() {
-        guard let key = ask("Fish Audio API Key", "在 fish.audio → Developers → API Keys 创建，粘贴到这里。只存在这台 Mac 的钥匙串里。留空 = 删除。", secure: true) else { return }
-        Keychain.set(Speaker.fishKeyAccount, key.isEmpty ? nil : key)
-        if !key.isEmpty {
-            VoiceEngine.chosen = .fish
-            if (UserDefaults.standard.string(forKey: Speaker.fishVoiceKey) ?? "").isEmpty {
-                Speaker.pickDefaultVoice { _ in self.refreshMenu() }
-            }
-        }
-        refreshMenu()
-    }
-
-    @objc private func enterFishVoice() {
-        let current = UserDefaults.standard.string(forKey: Speaker.fishVoiceKey) ?? ""
-        guard let id = ask("Fish Audio 声音 ID", "在 Fish 声音库里挑一个声音，复制它网址里的 ID（一串字母数字）粘贴到这里。留空 = 自动挑。", secure: false, value: current) else { return }
-        UserDefaults.standard.set(id, forKey: Speaker.fishVoiceKey)
-        UserDefaults.standard.set(id.isEmpty ? nil : "自选 \(id.prefix(8))…", forKey: Speaker.fishVoiceTitleKey)
-        if id.isEmpty { Speaker.pickDefaultVoice { _ in self.refreshMenu() } }
-        refreshMenu()
-    }
-
-    @objc private func pickFishPreset(_ sender: NSMenuItem) {
-        let v = Speaker.presets[sender.tag]
-        UserDefaults.standard.set(v.id, forKey: Speaker.fishVoiceKey)
-        UserDefaults.standard.set(v.title, forKey: Speaker.fishVoiceTitleKey)
-        VoiceEngine.chosen = .fish
-        overlay.speaker.stop()
-        overlay.speaker.say(v.id == Speaker.presets[0].id ? "你好，我是 Canvas。Let me show you where to click." : "换好了，以后用这个声音回答你。")
-        refreshMenu()
-    }
-
-    @objc private func openFishLibrary() {
-        NSWorkspace.shared.open(URL(string: "https://fish.audio/discovery/")!)
-    }
-
-    @objc private func toggleSpeak() {
-        Speaker.enabled.toggle()
-        if !Speaker.enabled { overlay.speaker.stop() }
-        refreshMenu()
-    }
-
-    @objc private func pickLanguage(_ sender: NSMenuItem) {
-        VoiceInput.chosenLocale = languages[sender.tag].id
-        Log.write("speech language: \(languages[sender.tag].id ?? "system")")
-        refreshMenu()
-    }
-
-    private func refreshMenu() {
-        for (i, item) in languageItems.enumerated() { item.state = languages[i].id == VoiceInput.chosenLocale ? .on : .off }
-        speakItem?.state = Speaker.enabled ? .on : .off
-        let hasKey = Speaker.fishKey != nil
-        fishItem?.state = VoiceEngine.chosen == .fish ? .on : .off
-        systemVoiceItem?.state = VoiceEngine.chosen == .system ? .on : .off
-        fishKeyItem?.title = hasKey ? "Fish Audio Key：已保存（点这里更换）" : "填 Fish Audio API Key…"
-        let voiceId = UserDefaults.standard.string(forKey: Speaker.fishVoiceKey) ?? ""
-        fishVoiceItem?.title = "声音：" + (UserDefaults.standard.string(forKey: Speaker.fishVoiceTitleKey) ?? Speaker.presets[0].title)
-        for item in fishPresetItems {
-            let id = Speaker.presets[item.tag].id
-            item.state = id == voiceId || (voiceId.isEmpty && item.tag == 0) ? .on : .off
-        }
-        builtInMicItem?.state = VoiceInput.preferBuiltInMic ? .on : .off
-        senseVoiceItem?.state = SpeechEngine.chosen == .senseVoice ? .on : .off
-        whisperItem?.state = SpeechEngine.chosen == .whisper ? .on : .off
-        systemMicItem?.state = VoiceInput.preferBuiltInMic ? .off : .on
-        let ready = hold.isRunning && CGPreflightListenEventAccess()
-        inputMonitoringItem?.title = ready ? "⌃⌥ 已就绪" : "⚠️ 需要「输入监控」权限才能用 ⌃⌥…"
-    }
-
-    @objc private func togglePen() {
-        // Let the menu close first so it isn't under the pen.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.overlay.togglePen() }
-    }
-
-    @objc private func openInputMonitoring() {
-        OverlayController.openSettings("Privacy_ListenEvent")
+    @objc private func openAccessibility() {
+        OverlayController.openSettings("Privacy_Accessibility")
     }
 
     @objc private func openScreenRecording() {
@@ -300,5 +175,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func quit() {
         NSApp.terminate(nil)
+    }
+}
+
+extension AppDelegate: NSMenuDelegate {
+    func menuWillOpen(_ menu: NSMenu) {
+        recordItem.title = overlay.recording ? "停止录制" : "录制教程…"
+        accessibilityItem.title = AXIsProcessTrusted() ? "辅助功能权限：已开启" : "⚠️ 需要「辅助功能」权限…"
     }
 }

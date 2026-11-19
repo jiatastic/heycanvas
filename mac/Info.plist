@@ -7,7 +7,7 @@
   <key>CFBundleName</key>
   <string>Canvas</string>
   <key>CFBundleDisplayName</key>
-  <string>Canvas</string>
+  <string>heycanvas</string>
   <key>CFBundleExecutable</key>
   <string>Canvas</string>
   <key>CFBundlePackageType</key>
@@ -20,10 +20,17 @@
   <string>14.0</string>
   <key>LSUIElement</key>
   <true/>
-  <key>NSMicrophoneUsageDescription</key>
-  <string>按住 ⌃⌥ 时，Canvas 会听你说的问题。只在按住期间录音，不保存。</string>
-  <key>NSSpeechRecognitionUsageDescription</key>
-  <string>把你按住 ⌃⌥ 时说的话转成文字，作为问题发给 Claude。</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>heycanvas tutorial link</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>heycanvas</string>
+      </array>
+    </dict>
+  </array>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>
