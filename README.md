@@ -1,64 +1,73 @@
-# Canvas
+# heycanvas
 
-Hold ⌃⌥, circle anything on your screen, let go, ask. The answer streams in next to your marks, from your local Claude Code (your subscription, no API key). Nothing blocks your screen: the overlay is click-through except for the answer card.
+Send someone a link; heycanvas teaches it on their own Mac. It shows what they're learning and where they are, points at the real button on their screen, draws when a picture helps, and waits for them to click. It does a step for them only when they ask (and they confirm each action).
 
 ## Use
 
 ```bash
-./scripts/build.sh --run      # build + launch build/Canvas.app
+./scripts/build.sh --run      # build + launch build/Canvas.app (menu bar ✎)
 ```
 
-| | |
-|---|---|
-| hold `⌃⌥` + drag | draw (hand-drawn ink, Excalidraw's perfect-freehand) |
-| release | question card next to the marks; type, `Enter` (empty = "what is this?") |
-| hold `⌃⌥` ≥0.4s without drawing | ask about the whole screen |
-| hold `⌃⌥` again + draw | new question, same conversation |
-| tap `⌃⌥` / `Esc` / × | dismiss |
+- Menu bar ✎ → **示例教程**: three built-in tutorials (Finder, System Settings, Google).
+- Open a tutorial link: `open 'heycanvas://lesson?src=https://example.com/my-tutorial.md'`, or copy the link and use ✎ → **打开剪贴板里的教程链接**.
+- Or ✎ → **打开教程文件…** for a local `.md`.
 
-⌃⌥ + any other key is ignored (your other shortcuts keep working).
+Permissions: **Screen Recording** (the tutor sees the screen) and **Accessibility** (reading buttons, noticing Return, clicking/typing when asked). Grant both in System Settings > Privacy & Security, then quit & reopen.
 
-First launch: grant **Input Monitoring** (for ⌃⌥) and **Screen Recording** (System Settings > Privacy & Security), then quit & reopen Canvas. macOS may also ask to let Canvas "bypass the private window picker": allow.
+## Sharing (the website, `site/`)
 
-## Voice
+A static site, no server: `cd site && bun install && bun run dev` (build: `bun run build` → `site/dist`).
 
-- Tap `⌃⌥` = voice mode (always listening, ~1.5s pause ends a sentence); hold `⌃⌥` = push-to-talk while drawing.
-- Speech-to-text runs locally. Menu ✎ → 识别引擎:
-  - **SenseVoice (default)**: SenseVoiceSmall on the Neural Engine, ~10-40ms per sentence, auto language (strong on Chinese/English mixed). CoreML models from `FluidInference/sensevoice-small-coreml` in `~/Library/Application Support/Canvas/models/sensevoice` (240MB). First load compiles for the ANE (~100s, once); after that ~0.2s. Pipeline adapted from FluidAudio (Apache-2.0) without the package (`mac/Sources/Canvas/SenseVoice.swift`).
-  - **Whisper**: whisper.cpp `whisper-server` (needs `brew install whisper-cpp` + `ggml-large-v3-turbo-q5_0.bin` and `ggml-silero-v6.2.0.bin` in the models folder). More accurate on English names, ~0.6-1.5s. Only runs while selected.
-  - Fallback: Apple's recognizer.
-- Mic: built-in by default (menu ✎ → 麦克风), so AirPods don't drop into call mode.
+- `/new/`: write a tutorial, see it as the learner will, copy a link. The tutorial travels **inside the link** (deflated + base64url in the `#fragment`, never sent to any server), or points at a `.md` you host.
+- `/t/#<code>` or `/t/?src=<https url>`: anyone can read the tutorial in a browser, no install. **在我的 Mac 上一步步带我做** opens it in the app (`heycanvas://lesson?md=<code>` / `?src=`); if nothing happens, the page offers the download (`site/src/config.ts` `DOWNLOAD_URL`, empty until there's a notarized build).
+- The app's **打开剪贴板里的教程链接** also accepts these web links.
+- Lines after `<!-- tutor -->` are for the tutor only: the web page hides them, the app passes them on.
+
+## Recording a tutorial
+
+Menu bar ✎ → **录制教程…** (⌘R), do the task once, press **完成** on the tag at the top. Each click, typed field, shortcut and drag becomes a step with a circled screenshot; edit the words, then **保存** (`~/Documents/heycanvas 教程/<title>/tutorial.md` + images) or **在 heycanvas 里试一遍**. Needs Screen Recording + Accessibility. UI demo without the app: `/?demo=record`.
+
+## Writing a tutorial
+
+A Markdown file, hosted anywhere over https (a GitHub gist's "Raw" link works):
+
+```markdown
+---
+title: 用 Google 只搜最近一周的结果
+author: Henry
+start: https://www.google.com        # optional, opened when the learner presses 开始
+---
+目标：搜索「Apple 发布会」，并把结果限定在过去一周。
+
+1. 在 Google 搜索框里输入「Apple 发布会」，按回车
+2. 点搜索框下面的「工具」
+3. 点「时间不限」，改成「过去一周」
+```
+
+The numbered list is the plan shown to the learner; anything else is context for the tutor. Steps are optional: a goal alone works. Easiest: write it on the site's `/new/` page and copy the link. Direct app links: `heycanvas://lesson?src=<URL-encoded raw URL>` or `heycanvas://lesson?md=<code>`. Samples: `web/public/lessons/`.
 
 ## How it works
 
 ```
-mac/   Swift shell    click-through overlay panel, ⌃⌥ event tap, ScreenCaptureKit, keyboard handoff, hosts web/
-web/   React UI       ink, card, hold state machine, screenshot + ink compositing          (shared)
-core/  TypeScript     one long-lived `claude -p` per canvas session over stream-json      (shared)
+mac/   Swift shell    click-through overlay, heycanvas:// links, lesson loading, ScreenCaptureKit, click/type/scroll, hosts web/
+web/   React UI       lesson panel, Claude's pointer (guide.ts) and whiteboard (board.ts), tool runner      (shared)
+core/  TypeScript     one `claude -p` per lesson over stream-json + the Canvas MCP server (tools)          (shared)
 ```
 
-- web <-> shell: `window.webkit.messageHandlers.native` / `window.__native(msg)` (WebView2 path stubbed in `web/src/bridge.ts` for a future Windows shell)
-- shell <-> core: JSON lines over stdin/stdout, see `core/src/protocol.ts`
-- What the model gets: the whole screen with your marks (≤1568px), plus a full-res crop around the marks, plus frontmost app + window title.
-- Claude Code is spawned when you start holding ⌃⌥, so its ~5s boot overlaps with drawing (first token ~2s after Enter).
+- The tutor gets the tutorial (as untrusted data) plus a screenshot, and teaches through MCP tools: `guide_step` (point at one step, wait for the learner's click), `sketch`, `progress`, `find_ui`, `look`, `scroll`, and, only when asked, `click` / `type` / `open_url`.
+- web <-> shell: `window.webkit.messageHandlers.native` / `window.__native(msg)`; shell <-> core: JSON lines (`core/src/protocol.ts`).
+- `find_ui` and background clicks use [Cua Driver](https://github.com/trycua/cua) (MIT), **bundled inside the app** at `Contents/Helpers/cua-driver` and run in Cua's embedded mode (`mac/Sources/Canvas/CuaHost.swift`): macOS charges its Accessibility / Screen Recording use to heycanvas, so learners grant heycanvas once and never install or see Cua. Telemetry and update checks are off. `build.sh` copies it from `$CUA_DRIVER_BIN` or an installed `/Applications/CuaDriver.app` (see `mac/vendor/cua-driver/README.md`); without it the tutor falls back to screenshot coordinates and real mouse clicks.
+- For now the tutor is the learner's local Claude Code (needs `claude` installed and logged in). See DESIGN.md "Next" for the cloud tutor.
 
 ## Config (env vars on the app / core)
 
-- `CANVAS_MODEL` — pass `--model` to Claude Code (default: your Claude Code default)
+- `CANVAS_MODEL` — pass `--model` to Claude Code
 - `CANVAS_CLAUDE_PATH` — explicit path to `claude`
 - `CANVAS_DEV_URL=http://localhost:5173` — load the UI from `cd web && bun run dev` for hot reload
 
-Debug the web UI: Safari > Develop > [this Mac] > Canvas.
+Try the UI without the app: `cd web && bun run dev`, then `/?demo` (a running lesson) or `/?demo=consent` (the start card). Debug the web UI in the app: Safari > Develop > [this Mac] > heycanvas.
 
 ## Build notes
 
 - Needs bun + Swift (Command Line Tools are enough). `scripts/build.sh` works around a CLT install that ships two `SwiftBridging` modulemaps.
-- Signing: `scripts/setup-signing.sh` creates a self-signed identity in `.signing/dev.keychain-db` (not your login keychain) so the Screen Recording grant survives rebuilds. Undo: `rm -rf .signing`.
-
-## Next
-
-- [ ] Browser URL in context (AppleScript, Safari/Chrome/Arc)
-- [ ] Action mode: pin a project, let Claude Code edit it ("circle the error → fix it")
-- [ ] Talk while holding ⌃⌥ (on-device speech recognition)
-- [ ] The AI draws back: hand-drawn circles/arrows at what it's talking about
-- [ ] Multi-display polish (currently: the display under the mouse)
+- Signing: `scripts/setup-signing.sh` creates a self-signed identity in `.signing/dev.keychain-db` (not your login keychain) so permission grants survive rebuilds. Undo: `rm -rf .signing`.

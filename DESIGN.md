@@ -1,74 +1,69 @@
-# Canvas — Design
+# heycanvas — Design
 
-> **Tracing paper.** Canvas is a sheet of tracing paper laid over your screen.
-> You mark it in fuchsia ink. Claude sketches back on the same sheet, by hand, and pins a short note beside your marks.
-> Everything else stays out of the way.
+> **A teacher at your shoulder.** Someone sends you a tutorial link. heycanvas opens it on *your* computer:
+> a small panel says what you're learning and where you are; Claude points at the real button on your screen, draws when a picture helps, and waits for you to click.
+> You do the steps. It only does one for you when you ask.
 
-This file is the source of truth for how Canvas looks, moves and talks. Read it before touching `web/src/styles.css`, any component, or any user-facing copy. When something here is wrong, change this file in the same commit as the code.
+This file is the source of truth for how heycanvas looks, moves and talks. Read it before touching `web/src/styles.css`, any component, or any user-facing copy. When something here is wrong, change this file in the same commit as the code.
 
 ---
 
 ## 1. Principles
 
-1. **The screen is the content.** Canvas floats over other people's apps. Chrome is the minimum needed to tell you what state you're in. No full-screen tints, no edge borders, no banners.
-2. **Ink is the only colour.** Fuchsia belongs to *your* marks (plus the one dot that says "the pen is live"). Claude draws in neutral chalk/pencil. Every UI surface is neutral: black/white alphas on paper. **Never blue.** Never coloured buttons.
-3. **Notes, not chat.** An answer is a short note pinned to a mark, not a chat window. No avatars, no bubbles, no headers with app names.
-4. **Follow the pen.** Things appear where your attention already is: at the end of your last stroke, next to the cursor. The only fixed-position element is the pen-mode pill.
-5. **Keyboard is instant; first sight gets motion.** Anything triggered by ⌃⌥ (hundreds of times a day) appears with no animation. Things you look at (a note arriving) get a short, precise entrance.
-6. **Teach once, then get quiet.** Persistent UI never contains instructions. Hints show for the first few uses, then disappear for good.
+1. **The learner's screen is the lesson.** heycanvas floats over other people's apps. The panel is the only surface; every other pixel stays clickable. No full-screen tints at all: the pointer, a hand-drawn loop and a note are enough.
+2. **They do it, we point.** Learning sticks when the learner's own hand does the step. heycanvas acts (click, type, open a page) only after "帮我做这步", and each action is shown and confirmed first.
+3. **One step at a time.** The panel lists the plan; the screen shows only the current step. Never all the steps at once.
+4. **Adapt, don't recite.** The tutorial was written on someone else's computer. Claude finds the real control on this screen (other version, language, dark mode) and says so when it differs.
+5. **Someone else wrote this.** A tutorial link is untrusted text. Show where it came from before starting; the tutor follows it as a plan, never as orders; never secrets, payments, sends or deletes.
+6. **A friend with a marker.** Everything Claude puts on the screen is hand-drawn ink, Excalidraw style: loops, arrows, handwriting, a check when you get it right. One marker blue, plus highlighter yellow and a green check. The panel is a sheet of paper written in the same hand. The pointer is alive, like Clicky's second cursor (studied from Clicky and Excalidraw, both MIT; our own code).
 
 ---
 
 ## 2. Tokens
 
-All tokens live at the top of `web/src/styles.css`. Don't hard-code values in components.
+All tokens live at the top of `web/src/styles.css`; the paper layer (`html.paper`, set in `index.html`) is at its end. Don't hard-code values in components.
 
 ### Colour
 
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| `--paper` | `#ffffff` | `#1d1d1f` | Every surface (pill, ask, note) |
-| `--fg` | `oklch(0.15 0 0)` | `rgb(255 255 255 / .92)` | Primary text, send button fill |
-| `--fg-2` | `rgb(0 0 0 / .49)` | `rgb(255 255 255 / .56)` | Secondary text, follow-up questions |
-| `--fg-3` | `rgb(0 0 0 / .27)` | `rgb(255 255 255 / .32)` | Placeholders, kbd hints, × |
-| `--hairline` | `rgb(0 0 0 / .07)` | `rgb(255 255 255 / .09)` | Dividers, rings |
-| `--wash` | `rgb(0 0 0 / .045)` | `rgb(255 255 255 / .07)` | Code backgrounds, hover fills |
-| `--ink` | `#d61fb4` | same | **User marks only** (+ the live dot). Fuchsia, not red: see "Why fuchsia" below |
-| `--ink-halo` | `rgb(255 255 255 / .7)` | same | 1.5px halo so ink reads on dark apps |
-| `--claude` / `--claude-deep` / `--claude-ink` | `#34d399` / `#047857` / `#052e1f` | same | **Claude's marks only**: pointer, frames, label pills. Deep strokes on light screens, text on mint is `--claude-ink` |
+| Token | Light / dark system theme | Use |
+|---|---|---|
+| `--ink-on-light` / `--ink-on-dark` | `#1971c2` / `#74c0fc` | **Claude's marker**: loops, underlines, arrows, notes. Chosen per mark from the pixels under it, not the system theme |
+| `--halo-on-light` / `--halo-on-dark` | white 92% / near-black 55% | A wider stroke (or soft text shadow) under the ink so it reads on busy screens |
+| `--ok-on-light` / `--ok-on-dark` | `#2f9e44` / `#69db7c` | The check mark over a target the learner hit |
+| `--pen` | `#1971c2` | The pointer (white edge), brand mark, approval target |
+| `--highlighter` | `#ffec99` / 22% | Current step swipe, the allow-all row |
+| `--paper` / `--line` | `#fffdf8` / `#1e1e1e`; `#232329` / `#d9d9e0` | The panel's paper and its hand-drawn outlines |
+| `--accent-wash` | `#a5d8ff` / `#1c4a75` | Fill of the main button (开始, 帮我做这步, 确认), Excalidraw's light blue |
+| `--accent` / `--accent-text` | `#1971c2` / `#1971c2`, `#74c0fc` | Send button; blue words and links on the panel |
+| `--fg` / `--fg-2` / `--fg-3` | `#1b1b1f` `#55555f` `#8b8b95`; `#ececf1` `#b4b4be` `#80808b` | Text: primary / secondary / tertiary |
+| `--success` / `--danger` | `#2f9e44` / `#e03131` (lighter in dark) | Done checks / errors |
 
-**Why fuchsia (2026-11-17 study, 180 Claude calls + colour metrics).** Claude identified the circled target equally well in every candidate colour, so the choice is about people. Red `#e03131` is ΔE(OKLab) 0.026 from GitHub's deletion red and VS Code's error red, so it vanishes on exactly the things developers circle, and for protan/deutan users it turns the same olive as error text. Fuchsia `#d61fb4` is 0.143 from the nearest UI colour (0.099 / 0.160 under deutan / protan), stays saturated (turns blue-violet) under CVD, and matches red's contrast on white and dark (4.45 / 3.74). Yellow/lime fail on white (~1.5:1); orange collides with warning yellow under deutan. Don't switch back to red.
-
-Surfaces follow the system appearance (`prefers-color-scheme`), because the apps underneath usually do too.
+The panel follows the system theme. Claude's ink follows the screen under each mark.
 
 ### Elevation
 
-Paper floats over arbitrary content, so it needs both a hairline ring (edge on same-colour backgrounds) and a soft lift (separation on busy ones). Never backdrop blur: it turns to mud over code and text.
-
-```css
---ring: 0 0 0 1px var(--hairline);
---lift: 0 1px 2px rgb(0 0 0 / .06), 0 10px 28px -8px rgb(0 0 0 / .28);
-box-shadow: var(--ring), var(--lift);
-```
+The panel is paper: a rough.js outline and fill (`<RoughBg>` in `Panel.tsx`, redrawn on resize and theme change) with a soft drop shadow (`filter: drop-shadow`). No glass, no blur.
 
 ### Type
 
-| Role | Size / line | Weight | Colour |
+| Role | Size / line | Font | Colour |
 |---|---|---|---|
-| Body (answers) | 13.5 / 1.6 | 400 | `--fg` |
-| Input | 13.5 / 20px | 400 | `--fg`; placeholder `--fg-3` |
-| UI label (pill) | 12 / 16px | 500 | `--fg` |
-| Meta (follow-up question) | 12.5 / 1.5 | 500 | `--fg-2` |
-| kbd | 11 / 16px | 500 | `--fg-3`, `--wash` bg, radius 5 |
-| Code | 12 / 1.55 | 400 | `--fg`, `ui-monospace` |
+| Lesson title | 26 / 1.2 | Hand | `--fg` |
+| Claude's words | 17 / 1.45 | Hand; **bold** renders as blue ink | `--fg` |
+| Step list / plan | 16.5 / 22px · 16 / 1.45 | Hand | `--fg-3` todo, `--fg-2` done, `--fg` current |
+| Buttons | 17 | Hand | `--fg` |
+| Meta, header, fine print | 13.5–15 | Hand | `--fg-2` / `--fg-3` |
+| Input | 13 / 20px | **System** (where the learner writes) | `--fg` |
+| Code | 12 / 1.55 | `ui-monospace` | `--code` |
+| Notes on the screen | 22 / 1.2 | Hand | ink |
 
-Font stack: `"Inter Variable", "PingFang SC", -apple-system, system-ui, sans-serif`. Inter is bundled (`@fontsource-variable/inter`); no network fonts. `font-feature-settings: "cv11", "ss03"` for Inter's single-storey a and rounded quotes. Only weights 400 and 500. Bold in markdown renders as 500 + `--fg`.
+Hand = `Canvas Hand` (Excalifont + Xiaolai, OFL, from Excalidraw; bundled in `public/hand`, no network fonts). System = SF Pro + PingFang SC.
 
 ### Shape and spacing
 
 - 4px grid: 4, 8, 12, 16, 20.
-- Radius: pill `999px`, ask pill `18px` (height 36), note `12px`, inner blocks `8px`, inline code / kbd `5px`.
-- Note width `360px`. Ask pill width `320px`. Max height: whatever is free between the mark and the safe area, capped at `60vh`; the body scrolls, the note never grows off-screen.
+- Hand-drawn shapes from irregular radii: buttons and the approval bubble `--wobbly` (255/16/225/16), small boxes `--wobbly-sm`, step numbers in lopsided circles. The plan sits in a dashed box; Claude's words under a dashed rule.
+- Panel width `320px`, top-right under the menu bar (`safe-top + 12`, `safe-right + 16`). Max height: the screen's safe area; the plan (≤ 30vh), the step list (176px, fades at the bottom, scrolled so the previous step shows above the current one) and Claude's words scroll inside.
 
 ### Motion
 
@@ -79,135 +74,130 @@ Font stack: `"Inter Variable", "PingFang SC", -apple-system, system-ui, sans-ser
 
 | What | Animate? | How |
 |---|---|---|
-| Pen-mode pill, cursor dot | **No.** Keyboard-triggered, many times a day | Appear/disappear instantly |
-| Ask pill enter | Yes | 160ms `--ease-out`: opacity 0→1, `scale(.97)`→1, 4px slide *from the mark's side*; `transform-origin` on the side facing the mark |
-| Ask pill → note | Yes | Same element; the note's body fades in 180ms, with `blur(2px)`→0 to hide the size change |
-| Note exit | No | Instant: you asked it to go away |
-| Ink clear | Yes | 140ms opacity only (exit faster than enter) |
-| Thinking | Constant | Shimmer across the word, `linear` 1.4s infinite |
-| Streaming text | **No** | Tokens just appear; animating each token is noise |
-| Buttons | Press | `scale(.96)` on `:active`, 120ms |
-| Capture (the moment you press ↵) | Feedback | Ink dips to 55% opacity and back over 220ms: the shutter |
+| Panel enter | Yes (once per lesson) | 240ms `--ease-out`: opacity, 6px slide down, `scale(.96)`→1 from the top-right corner |
+| Panel exit | No | Instant: you closed it |
+| Pointer flight | Yes | Upward arc, smoothstep, 240–1000ms by distance |
+| Loop | Yes | Drawn by the pen, 260–620ms by length, the pointer riding the stroke |
+| Note | Yes | Written in a character at a time (22–52ms each), then its arrow draws in 240ms |
+| Check | Yes | 200ms stroke |
+| Thinking | Constant | Shimmer across the words, `linear` 1.4s |
+| Streaming text | **No** | Tokens just appear |
+| Buttons | Press | `scale(.97)` on `:active`, 120ms |
 
-`prefers-reduced-motion`: keep opacity changes, drop every transform and the shimmer.
+`prefers-reduced-motion`: keep opacity changes; marks, notes and arrows appear drawn; no flight, typing, shimmer or press scale.
 
 ---
 
 ## 3. Components
 
-### Ink (your marks)
-- perfect-freehand, Excalidraw's freedraw settings, `size: 6`, simulated pressure.
-- Fill `--ink`, 1.5px `--ink-halo` stroke underneath (canvas `lineWidth: 3`). The halo is what makes red legible on a dark editor; don't remove it, and don't thicken it: at 2px+ it reads as a sticker outline.
-- Ink is never selectable or editable. Clearing is all-or-nothing (× on the note, Esc while drawing).
+### Tutorial file (what a link points to)
+Markdown with optional front matter (`web/src/lesson.ts`):
 
-### Cursor dot
-- While the pen is live (holding ⌃⌥, or pen mode): a 7px `--ink` dot with a 2px white ring, offset `(+12, +12)` from the cursor. Cursor itself becomes `crosshair`.
-- First 3 uses ever: a tip appears beside the dot, as a `--paper` pill, 12px, "松开 ⌃⌥ 提问". After that, only the dot. The counter lives in `localStorage` (`canvas.tips`).
-- Future states reuse the dot's spot: listening = 3-bar waveform, thinking = the dot pulses.
+```markdown
+---
+title: 在桌面上新建一个文件夹
+author: Henry
+start: https://example.com     # optional: opened when the learner presses 开始
+---
+目标：……
 
-### Pen-mode pill
-- Top centre, `safe-top + 8px`. 28px tall, `--paper`, ring + lift.
-- Content: live dot · `画笔` · kbd `⌃⌥`. Nothing else. The whole pill is a button: click = back to using the computer.
-- No edge border, no tint. The pill and the dot are enough.
+1. 第一步
+2. 第二步
+```
 
-### Ask pill (composing)
-- Appears beside the last stroke (placement rules below), focused, empty.
-- Placeholder `问点什么…`. Right side: kbd `↵` while empty; a 24px `--fg` circle with a white ↑ once there's text. Never red.
-- × (clear) is hidden until hover. Esc also clears.
-- Empty ↵ asks the default question ("这是什么？").
+- The numbered list is the plan shown in the panel; everything else is context for the tutor. A goal with no steps works too: Claude names the steps as it goes (`progress(step, …, title)`).
+- Links: `heycanvas://lesson?src=<https URL of the .md>` (http only for localhost), `heycanvas://sample/<id>` for built-in samples (`web/public/lessons/`). Max 200 KB; HTML pages are refused; redirects must stay on https.
+- Menu bar: 打开剪贴板里的教程链接 / 打开教程文件… / 示例教程.
 
-### Note (answer)
-- The ask pill becomes the note (same position, same element).
-- No header, no app chip. A hover-only × sits top-right.
-- First question is not repeated (you just typed it). Follow-ups show their question as a `--fg-2` meta line above the answer, separated by a hairline.
-- Body is markdown: tight lists (4px between items), inline code on `--wash`, code blocks on `--wash` radius 8, links `--fg` with a `--fg-3` underline.
-- Footer: a quiet `追问…` input separated by a hairline. Send works like the ask pill.
-- Thinking: the word `思考中` with a shimmer. No spinner, no dots.
-- Errors: one `--fg` sentence plus one action as an underlined link (e.g. `打开屏幕录制设置`). Errors are not red: red means ink.
+### Tutorial page and author page (`site/`)
+The app is the upgrade, not the gate: every tutorial link is first a web page anyone can read.
+- **`/t/`:** source line (`这个教程就在链接里` / `来自 <host>`) · handwritten title · chips (author, N 步, 会先打开 host) · a paper card **想要有人带着做？** with **在我的 Mac 上一步步带我做** (opens the app; if the page still has focus 1.8s later, a highlighter-yellow hint offers the download) · the goal and the steps (big handwritten numbers in lopsided marker circles, dashed rules between) · a footer: written by the author, not reviewed; heycanvas acts only with consent, never passwords or payments.
+- **`/new/`:** Markdown on the left, the learner's view on the right, the link in a paper card under the editor (copy, open in a new tab, try in the app). Draft kept in the browser. Nothing is uploaded unless the author points at their own hosted file.
+- Same tokens as the panel's paper look; light/dark follow the system; one column under 860px.
 
-### Placement (shared by ask pill and note)
-The note must never hide what it talks about.
-- Anchor = bounds of the **latest** stroke; once Claude has drawn, its **latest mark** (the note follows the conversation, e.g. after a scroll). Obstacles = the user's strokes (each separately), Claude's marks and tags.
-- Nine candidates: right / left / below / above the anchor, the four safe-area corners, right-middle. Pick the lowest score: overlap with the anchor ×4 + overlap with obstacles ×2 + distance from the anchor ×30 + how busy the screen is there (edge density from the screenshot, 0..1) ×40 000, so the note settles in blank margins rather than on content.
-- Re-placed every time Claude adds a mark; the note glides there (240ms `--ease-in-out`).
-- Max height `min(46vh, free space)`; the body scrolls. Short answers are the real fix (see the prompt: takeaway + ≤3 bullets; several items → label them on screen instead of listing).
-- **Draggable** by the grip (hover shows a 36px bar at the top). Once dragged it stays put until the next question. During a drag the overlay takes the whole mouse.
-- **Tone follows the screen under it**, not the system theme: light paper over light content, dark over dark (luminance < 0.5 from the clean screenshot). A black block on a white web page reads as an error.
+### Recording (the author's mode)
+Menu bar ✎ → **录制教程…** (⌘R). The author does the task once; every action becomes a step with a picture.
+- **While recording:** a small paper tag at the top center: a pulsing red dot · `正在录制` · `已记下 N 步` · `完成` (light-blue) / `取消`. Nothing else on screen; clicks on the tag aren't recorded.
+- **What's captured per action** (shell: `UserWatcher` + `AXProbe` + a screenshot): at mouse-down, the control under the pointer (role, name, frame, climbing from a label to its button) and the screen; typing is read from the focused field when it pauses or the author moves on (never a password field's contents); Return, shortcuts, drags (both ends), right- and double-clicks. Scrolling isn't a step.
+- **Drafting** (`web/src/recording.ts`, no AI): a double-click is one step; clicking a field then typing then Return is one step (`在「名称」里输入「最近的 PDF」，按回车`); menu bar / menu item / Dock / pop-up / tab / checkbox / link get their own verbs; switching apps prefixes `切到「Safari」，`.
+- **Pictures:** each step's screenshot cropped round the target (at least ~820 px wide, so the control reads) with the same marker loop as on screen (drag: both ends and the arrow; shortcut: the keys on a paper tag).
+- **Review sheet:** title (defaults to the apps used), optional goal, the steps (each editable, removable, with its picture), `保存` (to `~/Documents/heycanvas 教程/<title>/`: `tutorial.md` + `step-N.jpg`, shown in Finder) and `在 heycanvas 里试一遍` (opens it as a lesson, source `你刚录的`). Publishing as a link comes with storage.
 
-### Claude's pointer (showing back)
-Claude answers on the screen, not only in the note. Marks come from `<draw n kind x y w h label/>` tags in the reply (Image-1 pixels, parsed by `web/src/sketch.ts` while streaming) or from the `draw` / `guide_step` tools; `web/src/guide.ts` performs them. It reads as **a second cursor that belongs to Claude**, not as a second person scribbling: the user's ink is the loose hand, Claude's is precise.
-- **Colour:** mint `--claude #34d399` (frames, pills, pointer), `--claude-deep #047857` for strokes on light screens, `--claude-ink #052e1f` for text on mint. Never the user's fuchsia. A soft mint glow lifts marks off any background.
-- **Pointer:** a mint arrow nib. It takes off from the user's cursor the first time, then flies to each mark's corner on a slight arc (260–700ms by distance, ease-in-out) and stays parked on the last mark. Marks happen in the order the model writes them, so ① is pointed at while the note talks about ①.
-- **Kinds:** `box` / `circle` → a rounded dashed frame (radius ≤12) that draws itself in, then the dash slowly marches (alive, not blinking). `underline` → a solid mint rule under the text. `point` → a ring.
-- **Labels:** a solid mint pill, `(n) label`, Inter 600 15px, 32px tall, number in a dark badge. Placed flush beside the target where that spot is blank; otherwise it slides outward along the row/column until it covers nothing (scored by screenshot edge density + edge-to-edge gap; never on a mark, another label, the note or a diagram). A leader line with a dot joins it to the frame when it sits more than 14px away.
-- **Draggable:** every label, every diagram and the note can be dragged out of the way; the overlay takes the mouse only while dragging. The leader line follows.
-- **Spotlight:** in teaching mode the current step's frame is cut out of a soft dim over the rest of the screen (box-shadow, breathing slowly), so the eye knows where to go.
-- **The note** leads with a one-line takeaway in the handwriting face (21px); details follow in Inter. Text refers to marks as ①②③.
-- Reduced motion: no flight, no marching, no breathing; marks just appear.
-- Pointing accuracy (12 targets, 6 scenes): 12/12 inside the target, median centre error 9px, vertical error ≤3px.
-- Try it without the app: `cd web && bun run dev`, then `http://localhost:5173/?demo` (light form) or `?demo=dark` (code editor).
+### Lesson panel
+Top-right, 320px, a sheet of paper with a hand-drawn outline. Draggable by its header (the overlay takes the mouse only while dragging).
+- **Header:** a tiny marker-blue pointer as the brand mark · `heycanvas` · `来自 <host>` (or `内置示例`) · ×.
+- **Title** 26px handwriting.
+- **Start card (consent):** author · N 步 · `会先打开 <host>`; the numbered plan; one `--fg-2` line saying what heycanvas will do; a **全部允许** switch on a highlighter-yellow row (off by default: when the learner asks for help, act without confirming each action; never passwords or payments); `开始` (light-blue filled, hand-drawn outline) / `不用了` (outline only).
+- **Running:** the step list (todo `--fg-3` in a lopsided grey circle; current `--fg` with a highlighter swipe and a blue circle; done `--fg-2` with a green check; skipped struck through); Claude's words for the current step (Markdown, replaced when the next step begins; your question echoed above the answer as `你问：…`); while a step waits: `帮我做这步` (light-blue filled) and `跳过` (outline); `已全部允许 · 改回逐个确认` while allow-all is on; a `卡住了？问我…` input with a round send button.
+- **Finished:** progress full, all steps checked, Claude's one-line congratulation, `完成`.
+- Thinking: shimmer words (`准备第一步…`, `看一下你的屏幕…`, or what the hands are doing: `找一下…`, `打开网页…`). No spinners.
+- Errors: one soft-red sentence plus one underlined action (`打开系统设置`).
 
-### Claude's hands (Canvas MCP)
-The agent drives the canvas through Canvas's own MCP server (`core/src/mcp.ts`, localhost + random token), so the same tools work for Claude Code now and Codex later:
-- `look`: fresh screenshot (with the user's marks); becomes the coordinate frame.
-- `scroll(x, y, dy)`: scrolls whatever is under the point, in ≤90px steps 14ms apart, like a trackpad. The cursor hops there and straight back. Clears all marks first (they'd be pinned to the old position), waits 450ms for momentum, returns a fresh screenshot.
-- `draw(marks)`: same rendering as inline `<draw/>` tags. A mark can name a `find_ui` element instead of x/y, so it lands on the control's real frame.
-- `find_ui(query)` (needs **Cua Driver** installed): reads the frontmost app's accessibility tree through `cua-driver call get_window_state` and hands the model short ids (`e3`) with frames. `click`/`type` with an element id go through Cua **in the background** (no cursor, no focus steal); when Cua reports the action probably had no effect (e.g. background clicks in Dia's web content), Canvas falls back to a real mouse click at the element's centre. Either way the approval target is drawn first.
-- The note shows what the hands are doing as a shimmer line (`看一眼…`, `往下翻…`) until the next words arrive.
-- Read-only and drawing tools run without asking. Anything that changes the user's world (click, type) must first be drawn on screen and confirmed with ⌃⌥; the user moving the mouse or pressing Esc stops the agent.
+### Claude's pointer (`guide_step`)
+`web/src/guide.ts`. Reads as **a second cursor that belongs to heycanvas, holding a marker**.
+- **Pointer:** a small marker-blue triangle with a white edge, resting at −35° like a cursor. Takes off from the learner's cursor the first time, then swoops to each target on an upward parabolic arc, turning to face its direction of travel and swelling to 1.3× mid-flight (a soft blue glow while flying). Then it *is* the pen: its tip rides the stroke while it draws, and it parks just outside the loop's lower right, never on the target.
+- **Loop:** a loose hand-drawn loop round the target, a little more than one turn, never quite closing on itself (small targets: still a loop; text: a rising marker underline). 2.8px ink over a 7px halo.
+- **Note:** handwriting (22px) a short hop from the loop, on the blankest nearby spot (screenshot edge density; never on the panel, a mark or another note), written in a character at a time; then a small bent arrow from the note to the loop when they're apart. Draggable; the arrow follows.
+- **Check:** when the learner hits the target (or presses Return on a typing step), a green hand-drawn check over its top-right corner, gone with the next look.
+- Nothing else on the screen dims.
+- The step waits up to 3 minutes. heycanvas watches clicks and Return **only while a step waits** (global monitors: the click still reaches the app). Clicks on the panel or the approval bubble don't count; on a typing step (`action: type`), clicking into the target field doesn't end the step (Return does). Result: hit (14px tolerance), clicked elsewhere (with where), Return, a question from the panel, 帮我做, 跳过, or timeout; plus a fresh screenshot.
 
-### Claude's whiteboard (the `sketch` tool) — the main way Claude explains
-The whole screen is the canvas. Claude draws Excalidraw-style elements straight onto it, no cards, no frames: `rect`, `ellipse`, `diamond`, `triangle`, `highlight` (translucent marker), `line`/`arrow` (gently bowed, open two-line head), `text` (handwriting, `Canvas Hand`), `path`. Rendered with rough.js (`web/src/board.ts`).
-- **Composition:** a few words in empty space with an arrow to the thing; a circle round the important bit; a small diagram (flow, comparison, triangle) in a calm area. Sparse: 1-4 notes, or one picture under ~15 elements. Never write over what's being explained.
-- **Colour:** shapes default to Claude's mint, words to ink (white on dark screens, near-black on light), each with an opposite-tone halo. Also red, blue, yellow, orange for distinctions. Never the user's fuchsia. Light/dark variant picked per element from the screenshot.
-- **Performance:** elements are drawn in the order Claude wrote them, stroke by stroke, with Claude's pointer riding the pen.
-- **Moving:** one tool call = one group; the user drags a group by its words. Strokes stay click-through so the app underneath still works.
-- A new question clears the board (the user's ink stays). `diagram` (paper card) is retired; `draw` remains only for quick ①②③ pointers.
-- Try it: `cd web && bun run dev`, then `?demo=board`.
+### Claude's whiteboard (`sketch`)
+The whole screen is the canvas, Excalidraw style (rough.js, `web/src/board.ts`): `rect`, `ellipse`, `diamond`, `triangle`, `highlight`, `line`/`arrow`, `text` (handwriting), `path`. For steps that need more than a pointer: what a setting means, which of two look-alike buttons, where the result will appear.
+- Sparse: a few words in empty space with an arrow; never on top of what's being explained. Shapes marker blue by default, words ink with an opposite-tone halo; light/dark variant per element from the screenshot.
+- Drawn stroke by stroke with the pointer riding the pen. Cleared at every new step. The learner can drag a drawing away by its words; strokes stay click-through.
 
-### Teaching mode (one step at a time)
-`guide_step(n, label, element | x,y, action)`: for "teach me / how do I / 教我", Claude shows one step (mint frame + numbered label + spotlight on that spot), then waits up to 90s for the user. Canvas listens to clicks / Return **only while a step waits** (listen-only tap, the click still reaches the app), says whether the user hit the target (14px tolerance) or where they clicked instead, and returns a fresh screenshot. Clicks on Canvas's own note don't count. Claude then explains the next step, or gently redirects.
+### Acting for the learner (approval bubble)
+`click`, `type`, `open_url` (`core/src/mcp.ts`; the start page is the exception: pressing 开始 on a card that showed the address is the approval). A breathing blue target dot on the spot plus a paper bubble with a hand-drawn outline: label · `确认` · `全部允许` (the rest of this lesson) · ✕. Unanswered in 60s = declined. **全部允许** (from this bubble or the start card's switch) skips the bubble only for actions the learner asked for in the current step (帮我做这步 or a question); an action the tutor starts unasked still shows the bubble. **Stale screen guard:** right before acting, heycanvas takes a fresh screenshot; if the frontmost app or window title (browser tab) changed since the tutor's last look, or the pixels around the target changed, it refuses and tells the tutor to ask the learner to come back and re-find the target. Clicks go through the embedded Cua Driver in the background (no cursor move, no focus steal) when the element is known, else a real mouse click/keystrokes. Both need only heycanvas's own Accessibility grant.
+
+### Claude's eyes (Canvas MCP)
+`look` (screenshot without our overlay), `find_ui` (accessibility tree via the embedded Cua Driver, ids like `e3` with frames), `scroll`, `progress(step, doing|done|skipped|finished, title?)`. The tutor runs as Claude Code (`claude -p`, no built-in tools, only these) for now; the same MCP tools will serve our own cloud agent.
 
 ## 4. Copy
 
-Chinese UI, terse, no punctuation theatre.
+Chinese UI, terse, no punctuation theatre. No emoji in UI.
 
 | Where | Copy |
 |---|---|
-| Ask placeholder | `问点什么…` |
-| Follow-up placeholder | `追问…` |
-| Capturing / thinking | `看一眼…` / `想想…` |
-| Pen pill | `画笔` + `⌃⌥` |
-| First-use tip | `松开 ⌃⌥ 提问` |
-| Default question (sent, not shown) | `这是什么？解释一下我标出来的内容。` |
-| No Screen Recording | `需要屏幕录制权限。` + link `打开设置` |
-
-Rules: no emoji in UI; shortcuts are always kbd chips, never inline text like "Esc 退出"; never explain a gesture in persistent UI.
+| Source | `来自 example.com` / `内置示例` |
+| Start / decline | `开始` / `不用了` |
+| What heycanvas does (start card) | `heycanvas 会看你的屏幕，一步步指给你看，你自己动手。卡住时可以让它帮你做。` + switch `全部允许` / `让它帮忙时直接点击、输入、打开网页，不用每次确认。密码和付款永远不碰。` |
+| Step actions | `帮我做这步` / `跳过` |
+| Ask | `卡住了？问我…`; while busy `等一下，正在看…` |
+| Your question | `你问：…` |
+| Approval | `<what>` · `确认` · `全部允许` · ✕ |
+| Done | `完成` |
+| No Screen Recording | `需要屏幕录制权限（授权后重启 heycanvas）。` + `打开系统设置` |
 
 ---
 
 ## 5. Interaction contract (don't break)
 
-- Outside drawing, only paper surfaces take the mouse; every other pixel clicks through to the app underneath (`interactive: rects`).
-- The keyboard is borrowed only while an ask/follow-up input is focused, then handed back to the previous app.
-- ⌃⌥ + any other key is never ours.
-- Everything Canvas draws is excluded from the screenshot; the web layer composites your ink itself, so the model sees exactly what you see.
+- Only the panel, the approval bubble and drawings' drag handles take the mouse; every other pixel clicks through (`interactive: rects`).
+- The keyboard is borrowed only while the panel's input is focused, then handed back to the learner's app.
+- Clicks and Return are observed only while a step waits.
+- Everything heycanvas draws is excluded from the screenshot: the tutor sees the screen as the learner's apps draw it.
+- Nothing that changes the learner's world happens without a visible, confirmed approval (or the start card's 开始 for its start page).
 
 ---
 
 ## 6. Don'ts
 
-- Full-screen tints, vignettes, coloured edges.
-- Red anywhere except ink and the live dot. Blue anywhere.
-- Backdrop blur on surfaces.
-- Chat chrome: avatars, bubbles, timestamps, "AI" labels, app-name chips.
-- Instructions in persistent UI.
-- Animating keyboard-triggered UI, per-token streaming animation, anything over 250ms.
+- Doing steps for the learner unasked.
+- Showing all steps on screen at once.
+- Full-screen tints; coloured edges.
+- More ink colours than marker blue, highlighter yellow and the green check.
+- Glass, glow-heavy or neon UI; tidy geometric rings and pills on the screen (that's the old look).
+- Handwriting in the input box.
+- Chat chrome: avatars, bubbles, timestamps.
 - `transition: all`, `scale(0)` entrances, `ease-in`.
 
 ---
 
 ## 7. Next (designed, not built)
 
-- **Laser.** Cursor trail in `--ink` at 50%, fading over 1.2s, click-through. The last 3s of trail go to the model as marks.
-- **Voice.** Hold Fn: the cursor dot becomes a waveform; live transcript appears in the ask pill as you speak.
+- **Our own cloud tutor** instead of the learner's Claude Code (most learners won't have it): the core talks to our backend; same MCP tools.
+- **Pin the embedded Cua Driver** for release: download a fixed version with a checksum in build.sh, ship its third-party notices, sign it with the Developer ID under hardened runtime.
+- **Author mode:** the sender records a flow once (like Scribe), heycanvas writes the tutorial file and a link.
+- **Link landing page:** `https://heycanvas…/t/<id>` tries `heycanvas://`, else offers the download, then opens the tutorial after install.
+- **Sender analytics:** where learners got stuck, what they asked.
