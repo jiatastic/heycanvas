@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { forwardRef, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import type { Lesson } from "./lesson";
+import type { Lesson } from "@heycanvas/shared/lesson";
 
 export type StepState = { title: string; status: "todo" | "doing" | "done" | "skipped" };
 

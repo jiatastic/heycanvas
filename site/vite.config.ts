@@ -1,10 +1,11 @@
+import { handFonts } from "@heycanvas/shared/vite-hand";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 // Static site: / (what heycanvas is), /t (a tutorial anyone can read, and open in the app), /new (write one, get a link).
 export default defineConfig({
   base: "/",
-  server: { fs: { allow: [".."] } },
+  plugins: [handFonts()],
   build: {
     outDir: "dist",
     rollupOptions: {

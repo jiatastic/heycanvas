@@ -1,6 +1,7 @@
-// Messages between a platform shell (mac/, later windows/) and this core.
+// Messages between a platform shell (mac/, later windows/) and the core (core/).
 // Transport: one JSON object per line over the core's stdin/stdout.
 // The web UI builds the ShellToCore payloads; the shell only relays them.
+// The shell <-> web UI messages extend these in web/src/protocol.ts.
 
 export type ImagePart = {
   mediaType: "image/jpeg" | "image/png";
@@ -16,6 +17,9 @@ export type ScreenContext = {
   bundleId?: string;
   windowTitle?: string;
   url?: string;
+  /** Frontmost app's process id, and whether Cua Driver is available to read/drive it. */
+  pid?: number;
+  cua?: boolean;
 };
 
 export type ShellToCore =
@@ -31,7 +35,7 @@ export type ShellToCore =
     }
   /** Abort the in-flight turn but keep the session. */
   | { type: "cancel"; sessionId: string }
-  /** Answer to a tool.call (the agent using Canvas's MCP tools). */
+  /** Answer to a tool.call (the agent using heycanvas's MCP tools). */
   | {
       type: "tool.result";
       callId: string;
@@ -46,5 +50,5 @@ export type CoreToShell =
   | { type: "turn.done"; sessionId: string; turnId: string }
   | { type: "error"; sessionId?: string; turnId?: string; message: string }
   | { type: "log"; message: string }
-  /** The agent called one of Canvas's MCP tools (look / scroll / draw); the web UI runs it. */
+  /** The agent called one of heycanvas's MCP tools (look / scroll / draw); the web UI runs it. */
   | { type: "tool.call"; callId: string; name: string; args: Record<string, unknown> };

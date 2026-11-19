@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         core.start()
 
         watcher.onEvent = { [weak self] e in self?.overlay.user(e) }
-        watcher.onPress = { [weak self] p in self?.overlay.pressed(at: p) }
+        watcher.onPress = { [weak self] p in self?.overlay.recorder.pressed(at: p) }
         overlay.onWatchUser = { [weak self] on in self?.watcher.watching = on }
 
         setUpStatusItem()
@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openLink(_ url: URL) {
         Log.write("open link: \(url.scheme ?? "")://\(url.host ?? "")\(url.path)")
         // heycanvas://record starts recording a tutorial (the website's "录一个" button, or a test).
-        if url.host == "record" { return overlay.recording ? () : toggleRecording() }
+        if url.host == "record" { return overlay.recorder.on ? () : toggleRecording() }
         LessonLoader.open(link: url) { [weak self] result in self?.show(result) }
     }
 
@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Record a tutorial: do the task once, each action becomes a step with a screenshot.
     @objc private func toggleRecording() {
-        if overlay.recording { return overlay.stopRecording(notifyWeb: true) }
+        if overlay.recorder.on { return overlay.recorder.stop(notifyWeb: true) }
         guard AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else {
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
@@ -158,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if alert.runModal() == .alertFirstButtonReturn { OverlayController.openSettings(AXIsProcessTrusted() ? "Privacy_ScreenCapture" : "Privacy_Accessibility") }
             return
         }
-        overlay.startRecording()
+        overlay.recorder.start()
     }
 
     @objc private func openAccessibility() {
@@ -180,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension AppDelegate: NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
-        recordItem.title = overlay.recording ? "停止录制" : "录制教程…"
+        recordItem.title = overlay.recorder.on ? "停止录制" : "录制教程…"
         accessibilityItem.title = AXIsProcessTrusted() ? "辅助功能权限：已开启" : "⚠️ 需要「辅助功能」权限…"
     }
 }

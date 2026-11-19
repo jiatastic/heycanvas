@@ -118,7 +118,7 @@ export const bridge = {
         },
         reject,
       });
-      bridge.post({ type: "cua", reqId, tool, args: { ...args, session: "canvas" } });
+      bridge.post({ type: "cua", reqId, tool, args: { ...args, session: "heycanvas" } });
       setTimeout(() => {
         if (pending.delete(reqId)) reject(new Error("Cua Driver didn't answer in time"));
       }, 15_000);

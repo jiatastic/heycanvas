@@ -26,158 +26,14 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
     /// AppDelegate wires this to the click watcher (only active while a step waits, or while recording).
     var onWatchUser: ((Bool) -> Void)?
 
-    // MARK: - Recording a tutorial (the author does it once; each action becomes a step with a screenshot)
-
-    private(set) var recording = false
-    var onRecordingChanged: ((Bool) -> Void)?
-    /// Grabbed the moment the mouse went down, for the click being reported.
-    private var pressShot: Task<Data?, Never>?
-    private var pressElement: [String: Any]?
-    /// Events go to the web UI in the order they happened, even though screenshots take a moment.
-    private var recordChain: Task<Void, Never>?
-
-    func startRecording() {
-        guard !recording else { return }
-        recording = true
-        var m = prepareScreen()
-        m["type"] = "record.state"
-        m["on"] = true
-        send(m)
-        onWatchUser?(true)
-        onRecordingChanged?(true)
-        Log.write("recording: started")
-    }
-
-    /// Stopped from the menu (notify the web UI) or from the web UI's own button (it knows).
-    func stopRecording(notifyWeb: Bool) {
-        guard recording else { return }
-        recording = false
-        onWatchUser?(false)
-        onRecordingChanged?(false)
-        pressShot = nil
-        pressElement = nil
-        if notifyWeb {
-            let prev = recordChain
-            Task { @MainActor in
-                await prev?.value // every step recorded so far arrives first
-                self.send(["type": "record.state", "on": false])
-            }
-        }
-        Log.write("recording: stopped")
-    }
-
-    func pressed(at p: CGPoint) {
-        guard recording else { return }
-        pressElement = AXProbe.element(at: p)
-        pressShot = Task { @MainActor in try? await self.captureJPEG(maxWidth: 2200, quality: 0.82) }
-    }
-
-    /// Global top-left rect → overlay CSS px.
-    private func local(_ f: Any?) -> [String: Double]? {
-        guard let f = f as? [String: Any], let x = f["x"] as? CGFloat, let y = f["y"] as? CGFloat, let w = f["w"] as? CGFloat, let h = f["h"] as? CGFloat else { return nil }
-        let frame = panel.frame
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? frame.height
-        return ["x": x - frame.minX, "y": y - (primaryHeight - frame.maxY), "w": w, "h": h]
-    }
-
-    private func withLocalFrame(_ el: [String: Any]?) -> [String: Any]? {
-        guard var el else { return nil }
-        el["frame"] = local(el["frame"])
-        return el
-    }
-
-    private func record(_ e: UserEvent) {
-        let frame = panel.frame
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? frame.height
-        let pt = { (p: CGPoint) -> [String: Double] in ["x": p.x - frame.minX, "y": p.y - (primaryHeight - frame.maxY)] }
-        let ctx = frontmostContext()
-        var ev: [String: Any] = ["type": "record.event", "app": ctx["app"] ?? "", "window": ctx["windowTitle"] ?? ""]
-        var shot: Task<Data?, Never>? = nil
-        switch e {
-        case let .click(p, count):
-            ev["kind"] = "click"
-            ev["count"] = count
-            ev["at"] = pt(p)
-            ev["element"] = withLocalFrame(pressElement)
-            shot = pressShot
-        case let .rightClick(p):
-            ev["kind"] = "rightclick"
-            ev["at"] = pt(p)
-            ev["element"] = withLocalFrame(pressElement)
-            shot = pressShot
-        case let .drag(from, to):
-            ev["kind"] = "drag"
-            ev["at"] = pt(from)
-            ev["to"] = pt(to)
-            ev["element"] = withLocalFrame(pressElement)
-            ev["toElement"] = withLocalFrame(AXProbe.element(at: to))
-            shot = pressShot
-        case .typed:
-            // What's in the field now (never a password field's contents), and how it looks.
-            ev["kind"] = "typed"
-            ev["element"] = withLocalFrame(AXProbe.focused())
-            shot = Task { @MainActor in try? await self.captureJPEG(maxWidth: 2200, quality: 0.82) }
-        case .submit:
-            ev["kind"] = "submit"
-        case let .keys(k):
-            ev["kind"] = "keys"
-            ev["keys"] = k
-            shot = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 350_000_000) // what the shortcut did
-                return try? await self.captureJPEG(maxWidth: 2200, quality: 0.82)
-            }
-        case .scrolled:
-            return
-        }
-        let prev = recordChain
-        recordChain = Task { @MainActor in
-            await prev?.value
-            if let data = await shot?.value {
-                ev["shot"] = "data:image/jpeg;base64," + data.base64EncodedString()
-            }
-            self.send(ev)
-        }
-    }
-
-    /// Save a recorded tutorial: ~/Documents/heycanvas 教程/<name>/ with tutorial.md and its images. Shown in Finder.
-    private func saveRecording(folder: String, files: [[String: Any]]) {
-        let safe = folder.replacingOccurrences(of: #"[/:\\\n\r\t]"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces).prefix(60)
-        let base = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/heycanvas 教程")
-        var dir = base.appendingPathComponent(safe.isEmpty ? "新教程" : String(safe))
-        var n = 2
-        while FileManager.default.fileExists(atPath: dir.path) {
-            dir = base.appendingPathComponent("\(safe.isEmpty ? "新教程" : String(safe)) \(n)")
-            n += 1
-        }
-        do {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            for f in files {
-                guard let name = f["name"] as? String, name.range(of: #"^[A-Za-z0-9._-]{1,60}$"#, options: .regularExpression) != nil else { continue }
-                let url = dir.appendingPathComponent(name)
-                if let text = f["text"] as? String {
-                    try text.write(to: url, atomically: true, encoding: .utf8)
-                } else if let dataUrl = f["dataUrl"] as? String, let comma = dataUrl.firstIndex(of: ","),
-                          let data = Data(base64Encoded: String(dataUrl[dataUrl.index(after: comma)...])) {
-                    try data.write(to: url)
-                }
-            }
-            NSWorkspace.shared.activateFileViewerSelecting([dir.appendingPathComponent("tutorial.md")])
-            send(["type": "record.saved", "ok": true, "path": dir.path])
-            Log.write("recording: saved \(files.count) files")
-        } catch {
-            send(["type": "record.saved", "ok": false, "error": error.localizedDescription])
-        }
-    }
+    /// Recording a tutorial (TutorialRecorder.swift): the learner's actions go there instead while it's on.
+    private(set) lazy var recorder = TutorialRecorder(overlay: self)
 
     /// The learner did something while a step waits: report it, points in overlay CSS px.
     func user(_ e: UserEvent) {
-        if recording { return record(e) }
-        let frame = panel.frame
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? frame.height
-        let local = { (p: CGPoint) -> [String: Any] in ["x": p.x - frame.minX, "y": p.y - (primaryHeight - frame.maxY)] }
+        if recorder.on { return recorder.record(e) }
         let at = { (type: String, p: CGPoint, extra: [String: Any]) -> [String: Any] in
-            local(p).merging(extra) { a, _ in a }.merging(["type": type]) { _, b in b }
+            (self.localPoint(p) as [String: Any]).merging(extra) { a, _ in a }.merging(["type": type]) { _, b in b }
         }
         switch e {
         case let .click(p, count):
@@ -185,7 +41,7 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
         case let .rightClick(p):
             send(at("user.rightclick", p, [:]))
         case let .drag(from, to):
-            send(["type": "user.drag", "from": local(from), "to": local(to)])
+            send(["type": "user.drag", "from": localPoint(from), "to": localPoint(to)])
         case .submit:
             send(["type": "user.return"])
         case let .keys(k):
@@ -202,7 +58,7 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
 
         let config = WKWebViewConfiguration()
         let webRoot = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/web")
-        config.setURLSchemeHandler(BundleSchemeHandler(root: webRoot), forURLScheme: "canvas")
+        config.setURLSchemeHandler(BundleSchemeHandler(root: webRoot), forURLScheme: "heycanvas-app")
         webView = WKWebView(frame: .zero, configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
         webView.underPageBackgroundColor = .clear
@@ -229,11 +85,11 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
         webView.navigationDelegate = self
         webView.uiDelegate = self
 
-        // CANVAS_DEV_URL=http://localhost:5173 to iterate on the UI with Vite hot reload.
-        if let dev = ProcessInfo.processInfo.environment["CANVAS_DEV_URL"], let url = URL(string: dev) {
+        // HEYCANVAS_DEV_URL=http://localhost:5173 to iterate on the UI with Vite hot reload.
+        if let dev = ProcessInfo.processInfo.environment["HEYCANVAS_DEV_URL"], let url = URL(string: dev) {
             webView.load(URLRequest(url: url))
         } else {
-            webView.load(URLRequest(url: URL(string: "canvas://app/index.html")!))
+            webView.load(URLRequest(url: URL(string: "heycanvas-app://app/index.html")!))
         }
         panel.orderFrontRegardless()  // invisible and click-through until a lesson opens
 
@@ -261,7 +117,7 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
     }
 
     /// Move the overlay to the screen under the mouse and gather what the web UI needs.
-    private func prepareScreen() -> [String: Any] {
+    func prepareScreen() -> [String: Any] {
         let context = frontmostContext()
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main!
@@ -332,7 +188,7 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
 
     // MARK: - Context
 
-    private func frontmostContext() -> [String: Any] {
+    func frontmostContext() -> [String: Any] {
         let front = NSWorkspace.shared.frontmostApplication
         guard let app = front == NSRunningApplication.current ? previousApp : front, !app.isTerminated else { return [:] }
         var ctx: [String: Any] = ["app": app.localizedName ?? "", "pid": Int(app.processIdentifier), "cua": CuaHost.shared.available]
@@ -351,13 +207,14 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
     // MARK: - Screenshot
 
     /// This display as a JPEG, without our overlay. maxWidth caps the pixel width (recordings don't need 5K).
-    private func captureJPEG(maxWidth: CGFloat? = nil, quality: Double = 0.9) async throws -> Data {
+    func captureJPEG(maxWidth: CGFloat? = nil, quality: Double = 0.9) async throws -> Data {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let screen = panel.screen ?? NSScreen.main!
         let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
         guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
-            throw NSError(domain: "Canvas", code: 1, userInfo: [NSLocalizedDescriptionKey: "找不到显示器"])
+            throw NSError(domain: "heycanvas", code: 1, userInfo: [NSLocalizedDescriptionKey: "找不到显示器"])
         }
+        // Leave our own overlay (panel, drawings) out: the tutor sees the learner's screen as it is.
         let ours = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         let filter = SCContentFilter(display: display, excludingApplications: ours, exceptingWindows: [])
         let config = SCStreamConfiguration()
@@ -368,33 +225,14 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
         config.showsCursor = false
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: quality]) else {
-            throw NSError(domain: "Canvas", code: 2, userInfo: [NSLocalizedDescriptionKey: "截图编码失败"])
+            throw NSError(domain: "heycanvas", code: 2, userInfo: [NSLocalizedDescriptionKey: "截图编码失败"])
         }
         return jpeg
     }
 
     private func capture(reqId: String) async {
         do {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            let screen = panel.screen ?? NSScreen.main!
-            let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
-            guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
-                throw NSError(domain: "Canvas", code: 1, userInfo: [NSLocalizedDescriptionKey: "找不到显示器"])
-            }
-            // Leave our own overlay (panel, drawings) out: the tutor sees the learner's screen as it is.
-            let ours = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
-            let filter = SCContentFilter(display: display, excludingApplications: ours, exceptingWindows: [])
-
-            let config = SCStreamConfiguration()
-            let scale = screen.backingScaleFactor
-            config.width = Int(CGFloat(display.width) * scale)
-            config.height = Int(CGFloat(display.height) * scale)
-            config.showsCursor = false
-
-            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-            guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.9]) else {
-                throw NSError(domain: "Canvas", code: 2, userInfo: [NSLocalizedDescriptionKey: "截图编码失败"])
-            }
+            let jpeg = try await captureJPEG()
             // Which app/window this screenshot shows (tab titles included): actions are refused later if it changed.
             send(["type": "context", "context": frontmostContext()])
             send(["type": "capture.result", "reqId": reqId, "ok": true, "dataUrl": "data:image/jpeg;base64," + jpeg.base64EncodedString()])
@@ -447,6 +285,22 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
         let frame = panel.frame
         let primaryHeight = NSScreen.screens.first?.frame.height ?? frame.height
         return CGPoint(x: frame.minX + x, y: primaryHeight - frame.maxY + y)
+    }
+
+    /// Global top-left point (CGEvent, accessibility) → overlay CSS px.
+    func localPoint(_ p: CGPoint) -> [String: Double] {
+        let frame = panel.frame
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? frame.height
+        return ["x": p.x - frame.minX, "y": p.y - (primaryHeight - frame.maxY)]
+    }
+
+    /// Global top-left rect ({x, y, w, h}, as AXProbe reports it) → overlay CSS px.
+    func localRect(_ f: Any?) -> [String: Double]? {
+        guard let f = f as? [String: Any], let x = f["x"] as? CGFloat, let y = f["y"] as? CGFloat, let w = f["w"] as? CGFloat, let h = f["h"] as? CGFloat else { return nil }
+        var r = localPoint(CGPoint(x: x, y: y))
+        r["w"] = w
+        r["h"] = h
+        return r
     }
 
     private func click(reqId: String, x: Double, y: Double) {
@@ -549,7 +403,7 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
         sendRaw("{\"type\":\"core\",\"payload\":\(line)}")
     }
 
-    private func send(_ message: [String: Any]) {
+    func send(_ message: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: message),
               let json = String(data: data, encoding: .utf8)
         else { return }
@@ -562,7 +416,7 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
             return
         }
         webView.evaluateJavaScript("window.__native(\(json))") { _, error in
-            if let error { NSLog("Canvas: JS delivery failed: %@", error.localizedDescription) }
+            if let error { NSLog("heycanvas: JS delivery failed: %@", error.localizedDescription) }
         }
     }
 
@@ -571,6 +425,7 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
         switch type {
         case "ready":
             webReady = true
+            Log.write("web UI ready (\(webView.url?.scheme ?? "?"))")
             let pending = outbox
             outbox.removeAll()
             pending.forEach(sendRaw)
@@ -608,11 +463,11 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
             core.send(json)
         case "watchUser":
             // A lesson's step ending doesn't stop the watching a recording needs.
-            onWatchUser?((body["on"] as? Bool ?? false) || recording)
+            onWatchUser?((body["on"] as? Bool ?? false) || recorder.on)
         case "record.stop":
-            stopRecording(notifyWeb: false)
+            recorder.stop(notifyWeb: false)
         case "record.save":
-            saveRecording(folder: body["folder"] as? String ?? "", files: body["files"] as? [[String: Any]] ?? [])
+            recorder.save(folder: body["folder"] as? String ?? "", files: body["files"] as? [[String: Any]] ?? [])
         case "openPermissionSettings":
             Self.openSettings("Privacy_ScreenCapture")
         case "log":
@@ -640,7 +495,7 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        NSLog("Canvas: web content process died, reloading")
+        NSLog("heycanvas: web content process died, reloading")
         webReady = false
         setInteractive(mode: "none", rects: [])
         webView.reload()

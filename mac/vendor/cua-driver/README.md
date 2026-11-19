@@ -1,7 +1,7 @@
 # Cua Driver (embedded)
 
 heycanvas ships [Cua Driver](https://github.com/trycua/cua) (MIT, © Cua AI, Inc.) inside the app at
-`Contents/Helpers/cua-driver`, run in Cua's *embedded mode* (`serve --embedded`, see `mac/Sources/Canvas/CuaHost.swift`):
+`Contents/Helpers/cua-driver`, run in Cua's *embedded mode* (`serve --embedded`, see `mac/Sources/heycanvas/CuaHost.swift`):
 macOS attributes its Accessibility / Screen Recording use to heycanvas, telemetry and update checks are off.
 
 The binary is not committed. `scripts/build.sh` copies it from `$CUA_DRIVER_BIN`, or from an installed

@@ -1,53 +1,7 @@
-// Mirror of core/src/protocol.ts plus the shell <-> web messages.
-// Keep in sync by hand (tiny surface).
+// The shell <-> web UI messages. The core's own messages are shared (@heycanvas/shared/protocol).
+import type { CoreToShell, ScreenContext, ShellToCore } from "@heycanvas/shared/protocol";
 
-export type ImagePart = {
-  mediaType: "image/jpeg" | "image/png";
-  /** base64, no data: prefix */
-  data: string;
-  /** pixel size; the model's <draw/> coordinates refer to the first image */
-  width?: number;
-  height?: number;
-};
-
-export type ScreenContext = {
-  app?: string;
-  bundleId?: string;
-  windowTitle?: string;
-  url?: string;
-  /** Frontmost app's process id, and whether Cua Driver is available to read/drive it. */
-  pid?: number;
-  cua?: boolean;
-};
-
-export type ShellToCore =
-  | { type: "session.open"; sessionId: string }
-  | {
-      type: "ask";
-      sessionId: string;
-      turnId: string;
-      question: string;
-      images: ImagePart[];
-      context?: ScreenContext;
-    }
-  | { type: "cancel"; sessionId: string }
-  /** Answer to a tool.call (the agent using Canvas's MCP tools). */
-  | {
-      type: "tool.result";
-      callId: string;
-      content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
-      isError?: boolean;
-    }
-  | { type: "session.close"; sessionId: string };
-
-export type CoreToShell =
-  | { type: "ready"; version: string }
-  | { type: "delta"; sessionId: string; turnId: string; text: string }
-  | { type: "turn.done"; sessionId: string; turnId: string }
-  | { type: "error"; sessionId?: string; turnId?: string; message: string }
-  | { type: "log"; message: string }
-  /** The agent called one of Canvas's MCP tools (look / scroll / draw); the web UI runs it. */
-  | { type: "tool.call"; callId: string; name: string; args: Record<string, unknown> };
+export type * from "@heycanvas/shared/protocol";
 
 /** Shell (Swift / later C#) -> web */
 /** Screen areas covered by system UI (menu bar / notch, Dock), in CSS px. */

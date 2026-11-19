@@ -50,7 +50,7 @@ final class CuaHost {
         queue.async {
             guard let binary = self.binary else { return DispatchQueue.main.async { done(false, "Cua Driver isn't bundled.") } }
             guard self.ensureRunning() else {
-                return DispatchQueue.main.async { done(false, "Cua Driver didn't start (see ~/Library/Logs/Canvas-cua.log).") }
+                return DispatchQueue.main.async { done(false, "Cua Driver didn't start (see ~/Library/Logs/heycanvas-cua.log).") }
             }
             // Calls may run while the next one queues; the daemon admits one desktop action at a time itself.
             DispatchQueue.global(qos: .userInitiated).async {
@@ -102,7 +102,7 @@ final class CuaHost {
         p.executableURL = URL(fileURLWithPath: binary)
         p.arguments = ["serve", "--embedded", "--socket", socketPath]
         p.environment = environment
-        let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Canvas-cua.log")
+        let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/heycanvas-cua.log")
         FileManager.default.createFile(atPath: logURL.path, contents: nil) // fresh log per daemon
         let log = try? FileHandle(forWritingTo: logURL)
         p.standardOutput = log ?? FileHandle.nullDevice

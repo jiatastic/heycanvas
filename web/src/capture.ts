@@ -33,7 +33,7 @@ function encode(c: HTMLCanvasElement, quality: number): ImagePart {
 
 /**
  * Samplers over the clean screenshot (1/4 res):
- *   lumAt: average luminance (0..1) around a CSS-px point; picks Claude's chalk vs pencil, paper tone
+ *   lumAt: average luminance (0..1) around a CSS-px point; picks each mark's ink (light or dark) for the screen under it
  *   busyIn: how much is going on in a rect (0 = blank margin, 1 = dense text/images); the note prefers blank space
  */
 export function samplers(shot: HTMLImageElement) {

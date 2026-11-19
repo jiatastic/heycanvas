@@ -3,6 +3,5 @@ dist/
 build/
 .build/
 .signing/
-web/public/fonts/
-mac/toolchain-fix/
+mac/.build/
 .DS_Store

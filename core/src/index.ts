@@ -1,6 +1,6 @@
-import { ClaudeSession, setCanvasMcp } from "./claude";
+import { ClaudeSession, setTutorMcp } from "./claude";
 import { startMcpServer, type ToolContent } from "./mcp";
-import type { CoreToShell, ShellToCore } from "./protocol";
+import type { CoreToShell, ShellToCore } from "@heycanvas/shared/protocol";
 
 const VERSION = "0.1.0";
 const sessions = new Map<string, ClaudeSession>();
@@ -31,7 +31,7 @@ function openSession(sessionId: string): ClaudeSession | null {
   }
 }
 
-// ---------- Canvas MCP: the tutor's eyes and hands on the screen ----------
+// ---------- heycanvas MCP: the tutor's eyes and hands on the screen ----------
 const pendingTools = new Map<string, (r: { content: ToolContent[]; isError?: boolean }) => void>();
 let callSeq = 0;
 const mcp = startMcpServer((name, args) => {
@@ -50,7 +50,7 @@ const mcp = startMcpServer((name, args) => {
     send({ type: "tool.call", callId, name, args });
   });
 });
-setCanvasMcp(mcp.url);
+setTutorMcp(mcp.url);
 
 function handle(msg: ShellToCore) {
   switch (msg.type) {

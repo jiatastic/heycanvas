@@ -5,11 +5,11 @@
   <key>CFBundleIdentifier</key>
   <string>local.canvas.app</string>
   <key>CFBundleName</key>
-  <string>Canvas</string>
+  <string>heycanvas</string>
   <key>CFBundleDisplayName</key>
   <string>heycanvas</string>
   <key>CFBundleExecutable</key>
-  <string>Canvas</string>
+  <string>heycanvas</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

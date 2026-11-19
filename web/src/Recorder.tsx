@@ -3,7 +3,7 @@ import { bridge } from "./bridge";
 import { appsOf, draftSteps, illustrate, toMarkdown, type DraftStep, type RecEvent } from "./recording";
 
 /**
- * Recording a tutorial (DESIGN.md "Recording"): a small paper tag at the top while the author works
+ * Recording a tutorial (DESIGN.md "Recording"): a small window tab at the top while the author works
  * (正在录制 · N 步 · 完成 / 取消), then a review sheet: title, goal, the drafted steps with their circled
  * screenshots, each editable or removable; save to a folder, or try it in heycanvas right away.
  */

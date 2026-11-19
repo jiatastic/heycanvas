@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { ImagePart, ScreenContext } from "./protocol";
+import type { ImagePart, ScreenContext } from "@heycanvas/shared/protocol";
 
 const SYSTEM_PROMPT = `You are heycanvas, a patient tutor that lives on the learner's screen.
 Someone sent the learner a tutorial (a link). You walk the learner through it on their real computer: you point and draw on their screen, they do each step themselves, you watch what happens and help when they get stuck.
@@ -19,7 +19,7 @@ How to teach:
 
 Your text is shown in a small panel, so keep it short: one or two sentences per step, no headings, no long lists. Refer to things by their name on screen ("the blue 保存 button").
 
-Your hands on the screen (the canvas tools):
+Your hands on the screen (the heycanvas tools):
 - guide_step: the core of teaching. Draws a loop round the target with a short handwritten note and waits until the learner does the step. Set action to match the step: click, double_click, right_click, type (done on Return/Tab), drag (give the drop spot), key (a shortcut; name it in the label). It tells you what they did: did it on the target, did something elsewhere (with where), pressed a shortcut, scrolled the target away, asked you something, asked you to do it, or skipped. Always look at the fresh screenshot it returns before moving on: it's how you know the step really worked.
 - sketch: draw on the screen like a teacher at a whiteboard (arrows, circles, highlights, short handwritten notes, small diagrams) when a step needs more explaining than a pointer: what a setting means, which of two similar buttons, where something will appear. Keep it sparse; never write on top of what you're explaining. Drawings are cleared at each guide_step.
 - find_ui: read the buttons, links and fields of the app the learner is in (its front window or dialog). Screenshot coordinates already snap to the real control under them, so use find_ui when you can't see the target, two controls look alike, or a snap missed; if it finds nothing (menu bar, canvases, some web views), coordinates it is.
@@ -29,15 +29,15 @@ Your hands on the screen (the canvas tools):
 - Long tutorials are fine: keep a steady rhythm of progress → guide_step → check the screenshot → progress. One guide_step per physical action (open a menu, then pick the item: two guide_steps).
 - Coordinates are pixels in the most recent screenshot (Image 1, or the latest look/scroll/guide_step/click result; all the same size).`;
 
-let canvasMcpUrl: string | null = null;
-/** Canvas's own MCP server (look / scroll / draw), handed to every agent session. */
-export function setCanvasMcp(url: string) {
-  canvasMcpUrl = url;
+let tutorMcpUrl: string | null = null;
+/** heycanvas's own MCP server (look / scroll / draw), handed to every agent session. */
+export function setTutorMcp(url: string) {
+  tutorMcpUrl = url;
 }
 
 /** Where to find the user's Claude Code install when launched from Finder (minimal PATH). */
 export function findClaude(): string {
-  const fromEnv = process.env.CANVAS_CLAUDE_PATH;
+  const fromEnv = process.env.HEYCANVAS_CLAUDE_PATH;
   if (fromEnv) return fromEnv;
   const home = homedir();
   const extra = [
@@ -52,7 +52,7 @@ export function findClaude(): string {
   const found = Bun.which("claude", { PATH });
   if (!found) {
     throw new Error(
-      "找不到 Claude Code（claude 命令）。请先安装，或设置 CANVAS_CLAUDE_PATH。",
+      "找不到 Claude Code（claude 命令）。请先安装，或设置 HEYCANVAS_CLAUDE_PATH。",
     );
   }
   return found;
@@ -60,7 +60,7 @@ export function findClaude(): string {
 
 function workDir(): string {
   // Neutral cwd so no project CLAUDE.md gets pulled into a lesson.
-  const dir = join(homedir(), "Library/Application Support/Canvas/claude-cwd");
+  const dir = join(homedir(), "Library/Application Support/heycanvas/claude-cwd");
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -83,8 +83,8 @@ type Handlers = {
 };
 
 /**
- * One long-lived `claude -p` process per canvas session, fed over stream-json.
- * Spawned when the canvas opens so its ~5s cold start overlaps with drawing.
+ * One long-lived `claude -p` process per lesson, fed over stream-json.
+ * Spawned when the lesson opens so its ~5s cold start overlaps with drawing.
  */
 export class ClaudeSession {
   private proc: ReturnType<typeof Bun.spawn> | null = null;
@@ -109,15 +109,15 @@ export class ClaudeSession {
       "--include-partial-messages",
       "--verbose",
       "--tools", "",
-      ...(canvasMcpUrl
-        ? ["--mcp-config", JSON.stringify({ mcpServers: { canvas: { type: "http", url: canvasMcpUrl } } }), "--allowedTools", "mcp__canvas"]
+      ...(tutorMcpUrl
+        ? ["--mcp-config", JSON.stringify({ mcpServers: { heycanvas: { type: "http", url: tutorMcpUrl } } }), "--allowedTools", "mcp__heycanvas"]
         : []),
       "--strict-mcp-config",
       "--disable-slash-commands",
       "--no-session-persistence",
       "--system-prompt", SYSTEM_PROMPT,
     ];
-    if (process.env.CANVAS_MODEL) args.push("--model", process.env.CANVAS_MODEL);
+    if (process.env.HEYCANVAS_MODEL) args.push("--model", process.env.HEYCANVAS_MODEL);
 
     const proc = Bun.spawn(args, {
       cwd: workDir(),

@@ -3,7 +3,7 @@ import Foundation
 /// Where tutorials come from: a heycanvas:// link, a file the learner picked, or a built-in sample.
 ///
 ///   heycanvas://lesson?src=https://example.com/setup.md    a tutorial hosted anywhere (https only)
-///   heycanvas://lesson?md=<code>                           a tutorial carried in the link itself (see site/src/share.ts:
+///   heycanvas://lesson?md=<code>                           a tutorial carried in the link itself (see shared/src/link.ts:
 ///                                                          raw DEFLATE, base64url, no padding)
 ///   heycanvas://sample/new-folder                          a built-in sample
 enum LessonLoader {

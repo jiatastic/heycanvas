@@ -1,13 +1,16 @@
+import { lessonPrompt, parseLesson, type Lesson } from "@heycanvas/shared/lesson";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bridge, CaptureError, newId } from "./bridge";
 import { Board, type El } from "./board";
-import { buildImages, samplers, type Rect, type Shot } from "./capture";
+import { buildImages, type Rect, type Shot } from "./capture";
+import { cuaNoEffect, findUI, inRect, snapAt, type Pt, type UIElement } from "./cua";
+import { runDemo } from "./demo";
 import { Guide, type GuideContext } from "./guide";
-import { lessonPrompt, parseLesson, type Lesson } from "./lesson";
 import { Panel, type StepState } from "./Panel";
+import type { CoreToShell, Insets, NativeToWeb, ScreenContext, ScreenInfo } from "./protocol";
 import { Recorder } from "./Recorder";
 import type { RecEvent } from "./recording";
-import type { CoreToShell, Insets, NativeToWeb, ScreenContext, ScreenInfo } from "./protocol";
+import { gridAround, gridIn, judge, lumDiff, STEP_ACTIONS, type Outcome, type StepAction } from "./steps";
 
 /**
  * heycanvas: someone sends a tutorial link, the learner opens it, and Claude teaches it on their real screen.
@@ -18,34 +21,13 @@ import type { CoreToShell, Insets, NativeToWeb, ScreenContext, ScreenInfo } from
  * finished  done; the panel says so until closed
  *
  * The overlay is click-through except for the panel, an approval bubble, and drawings' drag handles.
+ * Helpers: cua.ts (reading other apps' controls), steps.ts (did the learner do the step), demo.ts (browser demos).
  */
 type Phase = "idle" | "consent" | "running" | "finished";
 
 const NO_INSETS: Insets = { top: 0, bottom: 0, left: 0, right: 0 };
 /** How long a step waits for the learner before Claude checks in. */
 const STEP_WAIT_MS = 180_000;
-
-/** An element found by find_ui: Cua token + where it is on this display (CSS px). */
-type UIElement = { token: string; pid: number; windowId: number; role: string; label: string; rect: Rect };
-
-type Pt = { x: number; y: number };
-/** What a step asks the learner to do (guide_step's action). */
-type StepAction = "click" | "double_click" | "right_click" | "type" | "drag" | "key";
-/** What the learner did while a step was on screen. */
-type Outcome =
-  | { kind: "click"; x: number; y: number; count?: number }
-  | { kind: "rightclick"; x: number; y: number }
-  | { kind: "drag"; from: Pt; to: Pt }
-  | { kind: "keys"; keys: string }
-  | { kind: "scroll" }
-  | { kind: "return" | "timeout" | "cancel" | "doit" | "skip" }
-  | { kind: "question"; text: string };
-
-/** Accessibility roles worth pointing at: the snap prefers these over containers. */
-const CONTROL = /Button|Link|TextField|TextArea|SearchField|MenuItem|MenuBarItem|CheckBox|RadioButton|PopUp|ComboBox|Tab|Disclosure|Slider|Switch|Toggle|Cell|Row|Image|StaticText|Incrementor|ColorWell|DateField/;
-/** Never a pointing target: windows, whole pages, layout containers. */
-const CONTAINER = /AXWindow|AXWebArea|AXApplication|AXScrollArea|AXSplitGroup|AXSheet|AXLayoutArea|AXBrowser|AXOutline|AXTable|AXList$|AXGroup|AXToolbar|AXTabGroup|AXSplitter|AXMenuBar$|AXMenu$/;
-const inRect = (r: Rect, p: Pt, pad = 0) => p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad;
 
 export function App() {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -224,7 +206,7 @@ export function App() {
     else if (!busy) void send(text);
   };
 
-  // ---------- Claude's eyes and hands (Canvas MCP tools) ----------
+  // ---------- Claude's eyes and hands (heycanvas MCP tools) ----------
 
   const look = async () => {
     const built = await buildImages(await bridge.capture());
@@ -251,84 +233,6 @@ export function App() {
     })(),
   });
 
-  /** Read the frontmost app's UI through Cua Driver and hand out short element ids. */
-  /** The app's on-screen windows, frontmost first (Cua: the highest z_index is in front). */
-  const windowsOf = async (pid: number) => {
-    const wins = (await bridge.cua("list_windows", { pid })).windows ?? [];
-    return wins
-      .filter((w: any) => w.is_on_screen !== false && (w.bounds?.width ?? 0) > 30 && (w.bounds?.height ?? 0) > 16)
-      .sort((a: any, b: any) => (b.z_index ?? 0) - (a.z_index ?? 0));
-  };
-
-  /**
-   * Read a window's elements. Sandboxed Open/Save panels are drawn for the app by a panel service with its own pid:
-   * Cua refuses with the real owner, and we read that instead (actions then go to that pid too).
-   */
-  const readWindow = async (pid: number, windowId: number, extra: Record<string, unknown>): Promise<{ state: any; pid: number }> => {
-    const args = { window_id: windowId, include_screenshot: false, tree_format: "elements", ...extra };
-    try {
-      return { state: await bridge.cua("get_window_state", { pid, ...args }), pid };
-    } catch (e) {
-      const owner = /owner_pid\D{0,6}(\d+)/.exec(String(e))?.[1];
-      if (!owner) throw e;
-      return { state: await bridge.cua("get_window_state", { pid: Number(owner), ...args }), pid: Number(owner) };
-    }
-  };
-
-  /** A Cua element as a UIElement in overlay CSS px, or null when it's off this display or too small. */
-  const toElement = (e: any, pid: number, windowId: number): UIElement | null => {
-    const f = e.frame;
-    if (!f || f.w < 2 || f.h < 2) return null;
-    const o = originRef.current;
-    const rect = { x: f.x - o.x, y: f.y - o.y, w: f.w, h: f.h };
-    if (rect.x + rect.w < 0 || rect.y + rect.h < 0 || rect.x > window.innerWidth || rect.y > window.innerHeight) return null;
-    const label = String(e.label ?? e.value ?? "").replace(/\s+/g, " ").slice(0, 60);
-    return { token: e.element_token, pid, windowId, role: String(e.role ?? ""), label, rect };
-  };
-
-  /**
-   * The real control under a point (overlay px): the tutor's pixel guess snaps to the button's actual frame, and to an
-   * element token so acting on it works in the background. Tries the words in the label first (「保存」), then the whole
-   * window. null when nothing fits (menu bar, canvases, web views without accessibility): pixels it is.
-   */
-  const snapAt = async (p: Pt, hint: string): Promise<UIElement | null> => {
-    const ctx = contextRef.current;
-    if (!ctx.cua || !ctx.pid) return null;
-    const o = originRef.current;
-    try {
-      const g = { x: p.x + o.x, y: p.y + o.y };
-      const win = (await windowsOf(ctx.pid)).find((w: any) => inRect({ x: w.bounds.x, y: w.bounds.y, w: w.bounds.width, h: w.bounds.height }, g));
-      if (!win) return null;
-      const pick = (state: any, pid: number) => {
-        let best: UIElement | null = null;
-        let bestScore = Infinity;
-        for (const e of state.elements ?? []) {
-          const el = toElement(e, pid, win.window_id);
-          if (!el || CONTAINER.test(el.role) || !inRect(el.rect, p, 4)) continue;
-          if (el.rect.w > window.innerWidth * 0.5 || el.rect.h > 160 || el.rect.w < 6 || el.rect.h < 6) continue;
-          // smallest real control wins; labelled text beats an unlabelled box
-          const score = el.rect.w * el.rect.h * (CONTROL.test(el.role) ? 1 : 4) * (el.label ? 1 : 1.5);
-          if (score < bestScore) {
-            bestScore = score;
-            best = el;
-          }
-        }
-        return best;
-      };
-      const words = [...hint.matchAll(/[「『“"']([^」』”"']{1,40})[」』”"']/g)].map((m) => m[1].replace(/\|/g, " ").trim()).filter(Boolean);
-      if (words.length) {
-        const r = await readWindow(ctx.pid, win.window_id, { query: words.join("|"), max_elements: 400 });
-        const hit = pick(r.state, r.pid);
-        if (hit) return hit;
-      }
-      const r = await readWindow(ctx.pid, win.window_id, { max_elements: 1200 });
-      return pick(r.state, r.pid);
-    } catch (e) {
-      bridge.post({ type: "log", message: `snap failed: ${String(e).slice(0, 160)}` });
-      return null;
-    }
-  };
-
   /** Remember an element under a fresh id the tutor can use. */
   const register = (el: UIElement) => {
     const id = `e${elements.current.size + 1}`;
@@ -336,30 +240,8 @@ export function App() {
     return id;
   };
 
-  const findUI = async (query: string) => {
-    const ctx = contextRef.current;
-    if (!ctx.cua) throw new Error("UI elements can't be read on this Mac (no accessibility driver). Use screenshot coordinates.");
-    if (!ctx.pid) throw new Error("Don't know which app the learner is in; use screenshot coordinates.");
-    const shot = shotRef.current;
-    const win = (await windowsOf(ctx.pid)).find((w: any) => w.bounds.width > 120);
-    if (!win) throw new Error(`${ctx.app ?? "That app"} has no visible window.`);
-    const { state, pid } = await readWindow(ctx.pid, win.window_id, { query, max_elements: 60 });
-    elements.current.clear();
-    const toImg = (v: number, axis: "x" | "y") =>
-      Math.round((v * (axis === "x" ? shot?.imageW ?? window.innerWidth : shot?.imageH ?? window.innerHeight)) / (axis === "x" ? window.innerWidth : window.innerHeight));
-    const lines: string[] = [];
-    for (const e of state.elements ?? []) {
-      if (e.role === "AXWindow" || e.role === "AXWebArea") continue;
-      const el = toElement(e, pid, win.window_id);
-      if (!el || (!el.label && !CONTROL.test(el.role))) continue;
-      const { rect, label } = el;
-      const id = register(el);
-      lines.push(`${id} ${el.role} "${label}" at (${toImg(rect.x, "x")},${toImg(rect.y, "y")} ${toImg(rect.w, "x")}×${toImg(rect.h, "y")})`);
-      if (lines.length >= 30) break;
-    }
-    if (!lines.length) return `No elements match "${query}" in ${ctx.app ?? "the app"} (${state.total_element_count ?? 0} elements total). Try another word, or use screenshot coordinates.`;
-    return `${ctx.app ?? "App"}: ${lines.length} element(s) for "${query}" (coordinates in screenshot pixels):\n${lines.join("\n")}`;
-  };
+  /** The real control under a point (overlay px), or null: see snapAt in cua.ts. */
+  const snap = (p: Pt, hint: string) => snapAt(p, hint, contextRef.current, originRef.current);
 
   const element = (id: unknown) => {
     if (typeof id !== "string" || !id) return null;
@@ -367,9 +249,6 @@ export function App() {
     if (!e) throw new Error(`Unknown or expired element id ${id}; call find_ui again.`);
     return e;
   };
-
-  /** Cua says when an action probably did nothing (e.g. background clicks in some web views). */
-  const cuaNoEffect = (r: any) => /no effect|not delivered|suspected_noop|refused/i.test(JSON.stringify(r ?? ""));
 
   /**
    * Right before acting: is the screen still the one the tutor's last screenshot showed?
@@ -384,15 +263,7 @@ export function App() {
     const is = shotCtx.current;
     const where = (c: ScreenContext) => `${c.app ?? "an unknown app"}${c.windowTitle ? ` ("${c.windowTitle}")` : ""}`;
     if (was.pid !== is.pid || (was.windowTitle ?? "") !== (is.windowTitle ?? "")) return `the learner is now in ${where(is)}, not ${where(was)}`;
-    if (before && at) {
-      let diff = 0, n = 0;
-      for (const dy of [-36, 0, 36])
-        for (const dx of [-36, 0, 36]) {
-          diff += Math.abs(before.lumAt(at.x + dx, at.y + dy) - now.lumAt(at.x + dx, at.y + dy));
-          n++;
-        }
-      if (diff / n > 0.08) return "the screen around the target looks different from your last screenshot";
-    }
+    if (before && at && lumDiff(before, now, gridAround(at)) > 0.08) return "the screen around the target looks different from your last screenshot";
     return null;
   };
 
@@ -451,7 +322,8 @@ export function App() {
       }
       if (name === "find_ui") {
         setActivity("找一下…");
-        return text(await findUI(String(args.query ?? "")));
+        elements.current.clear();
+        return text(await findUI(String(args.query ?? ""), contextRef.current, originRef.current, shotRef.current, register));
       }
       if (name === "look") {
         setActivity("看一眼…");
@@ -491,7 +363,7 @@ export function App() {
         const hasPoint = args.x !== undefined && args.y !== undefined;
         if (name === "click" && !el && !hasPoint) throw new Error("click needs an element id or x/y");
         // A pixel guess snaps to the real control under it (exact frame, and a token for background delivery).
-        if (!el && hasPoint) el = await snapAt({ x: num("x") * sx, y: num("y") * sy }, String(args.label ?? args.text ?? ""));
+        if (!el && hasPoint) el = await snap({ x: num("x") * sx, y: num("y") * sy }, String(args.label ?? args.text ?? ""));
         const x = el ? el.rect.x + el.rect.w / 2 : hasPoint ? num("x") * sx : window.innerWidth / 2;
         const y = el ? el.rect.y + el.rect.h / 2 : hasPoint ? num("y") * sy : window.innerHeight / 2;
         const label = name === "click" ? String(args.label ?? "点这里") : `输入「${String(args.text ?? "").slice(0, 40)}」${args.submit ? " 并回车" : ""}`;
@@ -583,7 +455,7 @@ export function App() {
     scale: () => { shot: Shot; sx: number; sy: number },
   ) => {
     const { shot, sx, sy } = scale();
-    const action = (["click", "double_click", "right_click", "type", "drag", "key"].includes(String(args.action)) ? String(args.action) : "click") as StepAction;
+    const action: StepAction = STEP_ACTIONS.includes(args.action as StepAction) ? (args.action as StepAction) : "click";
     const label = String(args.label ?? "点这里");
     const n = Math.max(1, Math.round(num("n")) || 1);
     let el = element(args.element);
@@ -592,7 +464,7 @@ export function App() {
     // A pixel guess snaps to the real control under it, so the loop fits the actual button.
     let snapped = "";
     if (!el && hasPoint) {
-      el = await snapAt({ x: num("x") * sx, y: num("y") * sy }, label);
+      el = await snap({ x: num("x") * sx, y: num("y") * sy }, label);
       if (el) snapped = ` (snapped to ${el.role} "${el.label}", id ${register(el)})`;
     }
     const rect = el ? el.rect : hasPoint ? { x: num("x") * sx - 22, y: num("y") * sy - 22, w: 44, h: 44 } : null;
@@ -639,15 +511,7 @@ export function App() {
     while (outcome.kind === "scroll" && rect) {
       const before = shotRef.current;
       await look();
-      const now = shotRef.current!;
-      let diff = 0, k = 0;
-      for (const fy of [0.2, 0.5, 0.8])
-        for (const fx of [0.2, 0.5, 0.8]) {
-          const px = rect.x + rect.w * fx, py = rect.y + rect.h * fy;
-          diff += Math.abs((before?.lumAt(px, py) ?? 0) - now.lumAt(px, py));
-          k++;
-        }
-      if (diff / k > 0.06) break;
+      if (lumDiff(before, shotRef.current!, gridIn(rect)) > 0.06) break;
       outcome = await wait();
     }
     stepWait.current = null;
@@ -679,43 +543,8 @@ export function App() {
     setAsked(undefined);
     freshSay.current = true;
 
-    const img = (p: Pt) => `(${Math.round(p.x / sx)},${Math.round(p.y / sy)})`;
-    const onTarget = (p: Pt) => !!rect && inRect(rect, p, 14);
-    const where = rect ? `; the target was at ${img({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 })}` : "";
-    let hit = false;
-    let result: string;
-    switch (outcome.kind) {
-      case "return":
-        hit = true;
-        result = `The learner pressed Return (step ${n}).`;
-        break;
-      case "click": {
-        const count = outcome.count ?? 1;
-        const what = count >= 2 ? "double-clicked" : "clicked";
-        hit = onTarget(outcome) && (action !== "double_click" || count >= 2);
-        result = onTarget(outcome)
-          ? `The learner ${what} the target (step ${n})${action === "double_click" && count < 2 ? ", but only once: a double-click was needed" : ""}.`
-          : `The learner ${what} somewhere else, at ${img(outcome)} in screenshot pixels${where}. Look at what happened, then gently point them to the right place.`;
-        break;
-      }
-      case "rightclick":
-        hit = onTarget(outcome);
-        result = hit ? `The learner right-clicked the target (step ${n}); a context menu is probably open.` : `The learner right-clicked at ${img(outcome)}${where}. Look at what opened.`;
-        break;
-      case "drag": {
-        const fromOk = onTarget(outcome.from);
-        const toOk = !!to && inRect(to, outcome.to, 24);
-        hit = action === "drag" ? fromOk && toOk : false;
-        result = `The learner dragged from ${img(outcome.from)} to ${img(outcome.to)}${action === "drag" ? (hit ? " — from the target to the drop spot, as asked" : fromOk ? ", but dropped it somewhere else" : ", but didn't start on the target") : ""}. Check the screenshot whether that did the step.`;
-        break;
-      }
-      case "keys":
-        hit = action === "key" || action === "type";
-        result = `The learner pressed ${outcome.keys} (step ${n}). Check the screenshot whether that did the step.`;
-        break;
-      default:
-        result = `The learner scrolled and the target moved (step ${n}). Point at it again where it is now.`;
-    }
+    const { hit, result: said } = judge(outcome, { n, action, rect, to, sx, sy });
+    let result = said;
     if (typedKeys.current > 0) result += ` (They typed ${typedKeys.current} key${typedKeys.current === 1 ? "" : "s"} during this step.)`;
     if (hit && rect) guide.current?.tick(); // they got it: a check mark, gone with the next look
     await new Promise((r) => setTimeout(r, hit ? 700 : 450)); // let the app react
@@ -756,77 +585,6 @@ export function App() {
     }
   };
 
-  // ---------- demo: `bun run dev` → /?demo (a running lesson) or /?demo=consent, to judge the visuals without the app ----------
-
-  const runDemo = async () => {
-    // ?demo[=consent|ask|noboard]&tick  (more scenes: drop a screenshot in public/demo and add it here; don't ship third-party screenshots)
-    const q = new URLSearchParams(location.search);
-    const scenes = {
-      code: { src: "./demo/dark.png", lesson: "new-folder.md", done: 1, target: { x: 224, y: 404, w: 110, h: 26 }, label: "点这里", say: "在屏幕最上面的菜单栏里点 **文件**，然后选 **新建文件夹**。", board: true },
-    };
-    const sc = scenes[(q.get("bg") ?? "code") as keyof typeof scenes] ?? scenes.code;
-    if (location.search.includes("record")) {
-      // ?demo=record: the review sheet after a made-up recording on the demo screenshot
-      document.body.style.background = `url(${sc.src}) center / 100% 100% no-repeat`;
-      const shot = sc.src;
-      setRec({
-        initial: [
-          { kind: "click", app: "Code", at: { x: 213, y: 396 }, count: 1, element: { role: "AXStaticText", label: "normalize", frame: { x: 171, y: 386, w: 84, h: 20 } }, shot },
-          { kind: "click", app: "Code", at: { x: 213, y: 396 }, count: 2, element: { role: "AXStaticText", label: "normalize", frame: { x: 171, y: 386, w: 84, h: 20 } }, shot },
-          { kind: "click", app: "Code", at: { x: 120, y: 18 }, element: { role: "AXTextField", label: "搜索", frame: { x: 12, y: 6, w: 220, h: 24 } }, shot },
-          { kind: "typed", app: "Code", element: { role: "AXTextField", label: "搜索", value: "fetchUser", frame: { x: 12, y: 6, w: 220, h: 24 } }, shot },
-          { kind: "submit", app: "Code" },
-          { kind: "drag", app: "Finder", at: { x: 240, y: 420 }, to: { x: 640, y: 640 }, element: { role: "AXImage", label: "报告.pdf" }, toElement: { role: "AXImage", label: "归档", frame: { x: 600, y: 610, w: 90, h: 70 } }, shot },
-          { kind: "keys", app: "Finder", keys: "⇧⌘N", shot },
-        ].filter((e) => !q.has("only") || e.kind === q.get("only")) as RecEvent[],
-      });
-      return;
-    }
-    const src = sc.src;
-    document.body.style.background = `url(${src}) center / 100% 100% no-repeat`;
-    const W = window.innerWidth, H = window.innerHeight;
-    const img = new Image();
-    await new Promise<void>((ok, fail) => {
-      img.onload = () => ok();
-      img.onerror = () => fail(new Error("demo image"));
-      img.src = src;
-    });
-    const { lumAt, busyIn } = samplers(img);
-    const sample = await (await fetch(`./lessons/${sc.lesson}`)).text();
-    const l = parseLesson(sample, "example.com");
-    lessonRef.current = l;
-    setLesson(l);
-    if (location.search.includes("consent")) {
-      setSteps(l.steps.map((title) => ({ title, status: "todo" })));
-      setPhase("consent");
-      return;
-    }
-    setSteps(l.steps.map((title, i) => ({ title, status: i < sc.done ? "done" : i === sc.done ? "doing" : "todo" })));
-    setPhase("running");
-    setSay(sc.say);
-    setWaiting(true);
-    const shot = { images: [], imageW: W, imageH: H, lumAt, busyIn };
-    guide.current!.setOrigin(W * 0.5, H * 0.8);
-    const target = sc.target;
-    const drop = q.has("drag") ? { x: 760, y: 620, w: 160, h: 40 } : undefined; // ?demo&drag: a drag step
-    guide.current!.add({ n: "2", kind: "circle", x: target.x + target.w / 2, y: target.y + target.h / 2, w: target.w, h: target.h, label: drop ? "拖到这里" : sc.label, to: drop }, guideCtx(shot));
-    if (sc.board && !location.search.includes("noboard")) board.current!.add(
-      [
-        { type: "text", x: 600, y: 452, text: "新文件夹会出现在这里", color: "claude" },
-        { type: "arrow", points: [[594, 466], [346, 424]], bend: -0.15 },
-      ],
-      { imageW: W, imageH: H, lumAt },
-    );
-    if (q.has("tick")) {
-      await new Promise((r) => setTimeout(r, 3200));
-      guide.current!.tick();
-    }
-    if (location.search.includes("ask")) {
-      await new Promise((r) => setTimeout(r, 1500));
-      setTrustAll(true);
-      setAsk({ x: target.x + target.w / 2, y: target.y + target.h / 2, label: `点「${sc.label.replace(/^点/, "")}」`, resolve: () => {} });
-    }
-  };
 
   useEffect(() => {
     guide.current = new Guide(guideLayer.current!);
@@ -843,7 +601,23 @@ export function App() {
     };
     guide.current.onDrag = onDrag;
     board.current.onDrag = onDrag;
-    if (!bridge.available && location.search.includes("demo")) void runDemo().catch((e) => console.log("[demo] failed", String(e), e?.stack));
+    if (!bridge.available && location.search.includes("demo"))
+      void runDemo({
+        guide: guide.current,
+        board: board.current,
+        guideCtx,
+        showLesson: (l, p, ss) => {
+          lessonRef.current = l;
+          setLesson(l);
+          setSteps(ss);
+          setPhase(p);
+        },
+        showRecording: (initial) => setRec({ initial }),
+        setSay,
+        setWaiting,
+        setTrustAll,
+        ask: (x, y, label) => setAsk({ x, y, label, resolve: () => {} }),
+      }).catch((e) => console.log("[demo] failed", String(e), e?.stack));
     const onOwnUI = (p: Pt) =>
       [panelRef.current, askEl.current].some((el) => {
         const r = el?.getBoundingClientRect();

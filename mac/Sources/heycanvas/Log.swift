@@ -1,11 +1,11 @@
 import Foundation
 
-/// Appends to ~/Library/Logs/Canvas.log (NSLog output is hard to find in `log show`).
+/// Appends to ~/Library/Logs/heycanvas.log (NSLog output is hard to find in `log show`).
 enum Log {
     private static let url: URL = {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("Canvas.log")
+        return dir.appendingPathComponent("heycanvas.log")
     }()
 
     static func write(_ message: String) {

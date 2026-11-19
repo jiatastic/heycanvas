@@ -1,10 +1,10 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import { parseLesson, type Lesson } from "../../web/src/lesson";
+import { parseLesson, type Lesson } from "@heycanvas/shared/lesson";
 
 /**
  * A tutorial as a page anyone can read: title, who wrote it, how many steps, then the steps themselves.
- * Same paper-and-marker look as the app's panel (DESIGN.md). The text is someone else's: sanitized, links open
+ * Same notes-window look as the app's panel (DESIGN.md). The text is someone else's: sanitized, links open
  * in a new tab, images only over https. Anything after a `<!-- tutor -->` line is for heycanvas's tutor only.
  */
 

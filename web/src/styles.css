@@ -2,7 +2,7 @@
    A friend with a marker: everything Claude puts on the screen is hand-drawn ink (one marker blue,
    a highlighter yellow, a green check). Everything you read is a small "notes" window: a warm title bar
    with traffic lights, a white page, big grey Inter text, the words that matter in black on highlighter
-   yellow; handwriting only for the signature. Base rules first, then the notes layer (html.notes, at the end). */
+   yellow; handwriting only for the signature (the look studied from heyclicky's notes card). */
 
 :root {
   /* Safe area, set by the shell when a lesson opens: menu bar / notch and Dock. */
@@ -18,62 +18,70 @@
   --halo-on-dark: rgb(10 12 20 / 0.55);
   --ok-on-light: #2f9e44;
   --ok-on-dark: #69db7c;
-  --pen: #1971c2; /* the pointer */
-  --highlighter: #ffec99;
+  --pen: #1971c2; /* the pointer, the approval target */
 
-  /* Panel (light) */
-  --paper: #fffdf8;
-  --surface: #ffffff;
-  --surface-2: #f4f4f6;
-  --surface-3: #ebebef;
-  --surface-4: #dcdce3;
-  --border: rgb(0 0 0 / 0.08);
-  --divider: rgb(0 0 0 / 0.07);
+  /* Windows (the panel, the approval bubble, the recorder): a notes window */
+  --win: #ffffff;
+  --win-bar: linear-gradient(#f2edd6, #e4ddc0);
+  --win-bar-line: rgb(0 0 0 / 0.1);
+  --win-edge: #1f1f1f;
+  --win-title: #8a8a86;
+  --win-shadow: 0 0 0 1.5px var(--win-edge), 0 22px 44px -16px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.08);
+  --text: #7c7c7c; /* most words: big and soft grey */
+  --strong: #111111; /* the words that matter */
+  --mark: #fff3a8; /* highlighter behind them */
+  --hush: rgb(0 0 0 / 0.045); /* quiet fills */
+  --hush-2: rgb(0 0 0 / 0.08); /* hairlines */
+  --rule: rgb(0 0 0 / 0.08);
+  --ink-btn: #141414; /* the main button */
+  --ink-btn-text: #ffffff;
+  --danger: #e03131;
+
+  /* A few secondary details (links, hovers, the scrollbar, fine marks) */
   --fg: #1b1b1f;
   --fg-2: #55555f;
   --fg-3: #8b8b95;
-  --line: #1e1e1e; /* hand-drawn outlines (look a) */
-  --accent: #1971c2; /* filled buttons: white text at 5:1 */
-  --accent-hover: #1864ab;
+  --surface-2: #f4f4f6;
+  --surface-3: #ebebef;
+  --divider: rgb(0 0 0 / 0.07);
+  --accent: #1971c2;
   --accent-text: #1971c2;
-  --accent-soft: rgb(25 113 194 / 0.08);
-  --accent-wash: #a5d8ff; /* look a: Excalidraw's light-blue fill */
-  --success: #2f9e44;
-  --danger: #e03131;
-  --code: #1864ab;
-  --lift: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.06), 0 14px 36px -10px rgb(0 0 0 / 0.28);
 
   /* Motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* Type */
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  /* Type: Inter for everything you read; the hand for the signature and what Claude writes on the screen */
+  --font: "Inter Variable", "PingFang SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --hand: "Canvas Hand", "PingFang SC", cursive;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #232329;
-    --surface: #232329;
-    --surface-2: #2c2c33;
-    --surface-3: #35353d;
-    --surface-4: #44444d;
-    --border: rgb(255 255 255 / 0.09);
-    --divider: rgb(255 255 255 / 0.07);
+    --win: #1d1d1f;
+    --win-bar: linear-gradient(#3a372b, #2f2c22);
+    --win-bar-line: rgb(255 255 255 / 0.06);
+    --win-edge: #000000;
+    --win-title: #a39f8d;
+    --win-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 0 2px #000, 0 24px 48px -16px rgb(0 0 0 / 0.7);
+    --text: #a1a1a6;
+    --strong: #f5f5f7;
+    --mark: rgb(255 228 92 / 0.3);
+    --hush: rgb(255 255 255 / 0.05);
+    --hush-2: rgb(255 255 255 / 0.09);
+    --rule: rgb(255 255 255 / 0.08);
+    --ink-btn: #f5f5f7;
+    --ink-btn-text: #111111;
+    --danger: #ff8787;
+
     --fg: #ececf1;
     --fg-2: #b4b4be;
     --fg-3: #80808b;
-    --line: #d9d9e0;
+    --surface-2: #2c2c33;
+    --surface-3: #35353d;
+    --divider: rgb(255 255 255 / 0.07);
     --accent-text: #74c0fc;
-    --accent-soft: rgb(116 192 252 / 0.1);
-    --accent-wash: #1c4a75;
-    --success: #69db7c;
-    --danger: #ff8787;
-    --code: #a5d8ff;
-    --highlighter: rgb(255 236 153 / 0.22);
-    --lift: 0 0 0 1px rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.8), 0 16px 40px -10px rgb(0 0 0 / 0.7);
   }
 }
 
@@ -294,16 +302,16 @@ button {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 40px;
   box-sizing: border-box;
-  padding: 0 5px 0 14px;
-  border-radius: 999px;
-  font: 500 13px/1 var(--font);
-  color: var(--fg);
-  background: var(--surface);
-  box-shadow: var(--lift);
   transform-origin: left top;
   animation: pop-in 220ms var(--ease-out);
+  height: 44px;
+  padding: 0 6px 0 14px;
+  border-radius: 12px;
+  font: 500 13.5px/1 var(--font);
+  color: var(--strong);
+  background: var(--win);
+  box-shadow: var(--win-shadow);
 }
 .act-label {
   margin-right: 8px;
@@ -312,41 +320,53 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* buttons: ink-filled for the main one, a hairline for the rest */
+.act-ask button,
+.actions button {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font: 500 13.5px/1 var(--font);
+  color: var(--strong);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hush-2);
+  transition: transform 120ms var(--ease-out), background-color 150ms ease, box-shadow 200ms ease;
+}
 .act-ask button {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  font-weight: 500;
+  height: 30px;
+  padding: 0 12px;
   transition: transform 120ms var(--ease-out), background-color 150ms ease, color 150ms ease;
 }
 .act-ask button:active {
   transform: scale(0.96);
 }
-.act-yes {
-  color: #fff;
-  background: var(--accent);
+.act-yes,
+.actions .primary,
+.actions .soft {
+  color: var(--ink-btn-text);
+  background: var(--ink-btn);
+  box-shadow: none;
 }
-.act-yes:hover {
-  background: var(--accent-hover);
+.act-yes:hover,
+.actions .primary:hover,
+.actions .soft:hover {
+  background: color-mix(in srgb, var(--ink-btn) 82%, var(--win));
 }
-.act-all {
-  color: var(--fg);
-  background: var(--surface-3);
-}
-.act-all:hover {
-  background: var(--surface-4);
+.act-all:hover,
+.actions .quiet:hover {
+  background: var(--hush);
 }
 .act-no {
   width: 30px;
-  padding: 0 !important;
+  padding: 0;
   justify-content: center;
-  color: var(--fg-3);
 }
-.act-no:hover {
-  color: var(--fg-2);
-  background: var(--surface-3);
+.act-ask .act-no {
+  padding: 0;
+  color: var(--text);
+  box-shadow: none;
 }
 
 /* ---------- lesson panel (DESIGN.md "Lesson panel") ---------- */
@@ -356,19 +376,19 @@ button {
   z-index: 1000;
   top: calc(var(--safe-top) + 12px);
   right: calc(var(--safe-right) + 16px);
-  width: 320px;
   max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 24px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 12px;
-  color: var(--fg);
-  background: var(--surface);
-  box-shadow: var(--lift);
   cursor: default;
   transform-origin: right top;
   animation: pop-in 240ms var(--ease-out);
+  width: 340px;
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--win);
+  box-shadow: var(--win-shadow);
 }
 @keyframes pop-in {
   from {
@@ -377,38 +397,72 @@ button {
   }
 }
 .panel.dragging {
-  box-shadow: var(--lift), 0 24px 48px -12px rgb(0 0 0 / 0.3);
+  box-shadow: var(--win-shadow), 0 30px 60px -20px rgb(0 0 0 / 0.35);
 }
 
 .panel-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 8px 0 14px;
   cursor: grab;
-  font: 500 11.5px/1 var(--font);
-  color: var(--fg-3);
+  position: relative;
+  height: 34px;
+  padding: 0 12px;
+  gap: 10px;
+  background: var(--win-bar);
+  border-bottom: 1px solid var(--win-bar-line);
+  font: 500 12px/1 var(--font);
+  color: var(--win-title);
 }
 .panel.dragging .panel-head {
   cursor: grabbing;
 }
+/* the title bar: traffic lights (red closes, yellow folds), the signature in the middle, where it's from */
+.panel.folded .panel-head {
+  border-bottom: none;
+}
+.lights {
+  display: flex;
+  gap: 7px;
+  flex: none;
+}
+.light {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: transparent;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.18);
+  transition: color 120ms ease;
+}
+.light.red {
+  background: #ff5f57;
+}
+.light.yellow {
+  background: #febc2e;
+}
+.light.green {
+  background: #28c840;
+}
+.light svg {
+  width: 7px;
+  height: 7px;
+}
+.lights:hover .light {
+  color: rgb(0 0 0 / 0.55);
+}
+/* the signature: heycanvas in the hand, centred like a window title */
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: var(--fg-2);
-  font-weight: 600;
   letter-spacing: -0.01em;
-}
-/* the brand mark is the pointer itself */
-.brand-dot {
-  width: 0;
-  height: 0;
-  border-left: 4.5px solid transparent;
-  border-right: 4.5px solid transparent;
-  border-bottom: 8px solid var(--pen);
-  transform: rotate(-35deg);
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  font: 400 17px/1 var(--hand);
+  color: var(--strong);
+  pointer-events: none;
 }
 .panel-src {
   flex: 1;
@@ -416,48 +470,36 @@ button {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  text-align: right;
+  font-weight: 400;
 }
-/* the title is handwriting: the one place the panel shares the screen's voice */
 .panel-title {
-  padding: 0 16px 12px;
-  font: 400 23px/1.25 var(--hand);
   text-wrap: balance;
-}
-
-.close {
-  width: 24px;
-  height: 24px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--fg-3);
-  transition: background-color 150ms ease, color 150ms ease;
-}
-.close:hover {
-  color: var(--fg);
-  background: var(--surface-3);
+  padding: 16px 18px 10px;
+  font: 600 19px/1.35 var(--font);
+  letter-spacing: -0.015em;
+  color: var(--strong);
 }
 
 /* consent: what this is, where it's from, what heycanvas will do */
 .consent {
-  padding: 0 16px 16px;
+  padding: 0 18px 18px;
 }
 .meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
+  gap: 0;
+  margin-bottom: 14px;
 }
 .meta span {
-  height: 20px;
-  padding: 0 8px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  font: 500 11.5px/1 var(--font);
-  color: var(--fg-2);
-  background: var(--surface-2);
+  height: auto;
+  padding: 0;
+  font: 400 13px/1.5 var(--font);
+  color: var(--text);
+  background: none;
 }
 .plan {
   list-style: none;
@@ -465,11 +507,12 @@ button {
   max-height: min(240px, 30vh);
   overflow-y: auto;
   margin: 0 0 12px;
-  padding: 10px 12px;
   border-radius: 10px;
-  background: var(--surface-2);
-  font: 400 13px/1.5 var(--font);
-  color: var(--fg);
+  padding: 0;
+  margin-bottom: 14px;
+  font: 400 14.5px/1.55 var(--font);
+  color: var(--text);
+  background: none;
 }
 .plan li {
   counter-increment: plan;
@@ -481,17 +524,18 @@ button {
   flex: none;
   width: 14px;
   font-weight: 500;
-  color: var(--fg-3);
   font-variant-numeric: tabular-nums;
+  color: var(--text);
+  opacity: 0.7;
 }
 .plan li + li {
   margin-top: 4px;
 }
 .fine {
   margin: 0 0 12px;
-  font: 400 12.5px/1.55 var(--font);
-  color: var(--fg-2);
   text-wrap: pretty;
+  font: 400 13.5px/1.6 var(--font);
+  color: var(--text);
 }
 
 /* 全部允许 */
@@ -501,13 +545,13 @@ button {
   gap: 10px;
   margin-bottom: 14px;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--surface-2);
   cursor: pointer;
   transition: background-color 150ms ease;
+  background: var(--hush);
+  border-radius: 10px;
 }
 .allow:hover {
-  background: var(--surface-3);
+  background: var(--hush-2);
 }
 .allow input {
   position: absolute;
@@ -517,12 +561,15 @@ button {
 .allow b {
   display: block;
   font: 500 13px/18px var(--font);
+  color: var(--strong);
+  font-size: 14px;
 }
 .allow small {
   display: block;
   margin-top: 2px;
   font: 400 11.5px/1.5 var(--font);
-  color: var(--fg-2);
+  color: var(--text);
+  font-size: 12.5px;
 }
 .switch {
   flex: none;
@@ -530,8 +577,8 @@ button {
   width: 30px;
   height: 18px;
   border-radius: 999px;
-  background: var(--surface-4);
   transition: background-color 180ms ease;
+  background: var(--hush-2);
 }
 .switch::after {
   content: "";
@@ -546,10 +593,11 @@ button {
   transition: transform 220ms var(--ease-out);
 }
 .allow input:checked + .switch {
-  background: var(--accent);
+  background: var(--strong);
 }
 .allow input:checked + .switch::after {
   transform: translateX(12px);
+  background: var(--win);
 }
 .allow input:focus-visible + .switch {
   outline: 2px solid var(--accent-text);
@@ -559,17 +607,10 @@ button {
 .actions {
   display: flex;
   gap: 8px;
-  padding: 0 16px 14px;
+  padding: 2px 18px 16px;
 }
 .consent .actions {
   padding: 0;
-}
-.actions button {
-  height: 34px;
-  padding: 0 16px;
-  border-radius: 999px;
-  font: 500 13px/1 var(--font);
-  transition: transform 120ms var(--ease-out), background-color 150ms ease, box-shadow 200ms ease;
 }
 .actions button:active {
   transform: scale(0.97);
@@ -577,19 +618,6 @@ button {
 .actions .primary,
 .actions .soft {
   flex: 1;
-  color: #fff;
-  background: var(--accent);
-}
-.actions .primary:hover,
-.actions .soft:hover {
-  background: var(--accent-hover);
-}
-.actions .quiet {
-  color: var(--fg);
-  background: var(--surface-3);
-}
-.actions .quiet:hover {
-  background: var(--surface-4);
 }
 
 /* progress */
@@ -599,6 +627,7 @@ button {
   border-radius: 2px;
   background: var(--surface-3);
   overflow: hidden;
+  display: none;
 }
 .progress i {
   display: block;
@@ -610,22 +639,22 @@ button {
 .steps {
   list-style: none;
   margin: 0;
-  padding: 0 8px 8px;
   max-height: 176px;
   overflow-y: auto;
   /* a long list fades out at the bottom rather than cutting a line in half */
   -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
   mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+  padding: 0 10px 10px;
 }
 .steps li {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  padding: 5px 8px;
   border-radius: 8px;
-  font: 400 12.5px/18px var(--font);
-  color: var(--fg-3);
   transition: color 160ms ease, background-color 160ms ease;
+  font: 400 14px/20px var(--font);
+  color: var(--text);
+  padding: 5px 8px;
 }
 .steps .dot {
   flex: none;
@@ -634,27 +663,24 @@ button {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font: 600 10px/1 var(--font);
   font-variant-numeric: tabular-nums;
-  box-shadow: inset 0 0 0 1px var(--surface-4);
   transition: background-color 160ms ease, color 160ms ease;
+  font: 500 10.5px/1 var(--font);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hush-2);
 }
 .steps .doing {
-  color: var(--fg);
-  font-weight: 500;
-  background: var(--accent-soft);
+  color: var(--strong);
+  font-weight: 400;
+  background: none;
 }
 .steps .doing .dot {
-  color: #fff;
-  background: var(--accent);
+  color: var(--ink-btn-text);
+  background: var(--strong);
   box-shadow: none;
 }
-.steps .done {
-  color: var(--fg-2);
-}
 .steps .done .dot {
-  color: var(--success);
-  background: color-mix(in srgb, var(--success) 14%, transparent);
+  background: none;
   box-shadow: none;
 }
 .steps .skipped .t {
@@ -664,13 +690,14 @@ button {
 
 /* what to do now */
 .say {
-  padding: 12px 16px;
-  border-top: 1px solid var(--divider);
-  font: 400 13.5px/1.6 var(--font);
   overflow-y: auto;
   min-height: 22px;
   -webkit-user-select: text;
   user-select: text;
+  padding: 14px 18px;
+  font: 400 15.5px/1.6 var(--font);
+  color: var(--text);
+  border-top: 1px solid var(--rule);
 }
 .say:empty {
   display: none;
@@ -678,7 +705,8 @@ button {
 .asked {
   margin-bottom: 6px;
   font: 500 12px/1.5 var(--font);
-  color: var(--fg-3);
+  color: var(--text);
+  opacity: 0.8;
 }
 
 .trusted {
@@ -687,13 +715,13 @@ button {
   gap: 6px;
   padding: 0 16px 10px;
   font: 500 11.5px/1 var(--font);
-  color: var(--accent-text);
+  color: var(--strong);
 }
 .trusted-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent-text);
+  background: #28c840;
 }
 .trusted .link {
   margin-left: auto;
@@ -705,15 +733,15 @@ button {
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  margin: 0 8px 8px;
   padding: 6px 6px 6px 12px;
-  border-radius: 12px;
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--divider);
   transition: box-shadow 150ms ease;
+  margin: 0 12px 12px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hush-2);
+  border-radius: 10px;
 }
 .row:focus-within {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--strong);
 }
 .row textarea {
   flex: 1;
@@ -722,12 +750,13 @@ button {
   border: none;
   outline: none;
   background: transparent;
-  color: var(--fg);
   font: 400 13px/20px var(--font);
   max-height: 100px;
   field-sizing: content;
   padding: 2px 0;
   cursor: text;
+  color: var(--strong);
+  font-family: var(--font);
 }
 .row textarea::placeholder {
   color: var(--fg-3);
@@ -739,16 +768,15 @@ button {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #fff;
-  background: var(--accent);
   transition: transform 120ms var(--ease-out), opacity 150ms ease;
+  color: var(--ink-btn-text);
+  background: var(--ink-btn);
 }
 .send:disabled {
   opacity: 0;
   cursor: default;
 }
-.send:active,
-.close:active {
+.send:active {
   transform: scale(0.96);
 }
 
@@ -803,8 +831,13 @@ button {
   margin-top: 4px;
 }
 .md strong {
-  font-weight: 600;
-  color: var(--fg);
+  font-weight: 400;
+  color: var(--strong);
+  background: var(--mark);
+  padding: 1px 3px;
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 .md h1,
 .md h2,
@@ -817,8 +850,8 @@ button {
   font: 400 12px/1.5 var(--mono);
   padding: 1px 5px;
   border-radius: 5px;
-  color: var(--code);
-  background: var(--surface-2);
+  background: var(--hush);
+  color: var(--strong);
 }
 .md pre {
   margin: 0 0 8px;
@@ -861,7 +894,6 @@ button {
     background: none;
   }
   .send:active,
-  .close:active,
   .actions button:active,
   .act-ask button:active {
     transform: none;
@@ -873,320 +905,19 @@ button {
   }
 }
 
-/* ---------- notes: every surface is a small window (html.notes) ----------
-   Studied from heyclicky's "notes" card: a warm title bar with traffic lights, a crisp dark edge, a white page,
-   large soft-grey text, and the words that matter in black on highlighter yellow. Handwriting is the signature only. */
-
-.notes {
-  --font: "Inter Variable", "PingFang SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --win: #ffffff;
-  --win-bar: linear-gradient(#f2edd6, #e4ddc0);
-  --win-bar-line: rgb(0 0 0 / 0.1);
-  --win-edge: #1f1f1f;
-  --win-title: #8a8a86;
-  --text: #7c7c7c;
-  --strong: #111111;
-  --mark: #fff3a8;
-  --hush: rgb(0 0 0 / 0.045);
-  --hush-2: rgb(0 0 0 / 0.08);
-  --rule: rgb(0 0 0 / 0.08);
-  --ink-btn: #141414;
-  --ink-btn-text: #ffffff;
-  --win-shadow: 0 0 0 1.5px var(--win-edge), 0 22px 44px -16px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.08);
-}
-@media (prefers-color-scheme: dark) {
-  .notes {
-    --win: #1d1d1f;
-    --win-bar: linear-gradient(#3a372b, #2f2c22);
-    --win-bar-line: rgb(255 255 255 / 0.06);
-    --win-edge: #000000;
-    --win-title: #a39f8d;
-    --text: #a1a1a6;
-    --strong: #f5f5f7;
-    --mark: rgb(255 228 92 / 0.3);
-    --hush: rgb(255 255 255 / 0.05);
-    --hush-2: rgb(255 255 255 / 0.09);
-    --rule: rgb(255 255 255 / 0.08);
-    --ink-btn: #f5f5f7;
-    --ink-btn-text: #111111;
-    --win-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 0 2px #000, 0 24px 48px -16px rgb(0 0 0 / 0.7);
-  }
-}
-
-/* the window */
-.notes .panel {
-  width: 340px;
-  border-radius: 12px;
-  color: var(--text);
-  background: var(--win);
-  box-shadow: var(--win-shadow);
-}
-.notes .panel.dragging {
-  box-shadow: var(--win-shadow), 0 30px 60px -20px rgb(0 0 0 / 0.35);
-}
-.notes .panel-head {
-  position: relative;
-  height: 34px;
-  padding: 0 12px;
-  gap: 10px;
-  background: var(--win-bar);
-  border-bottom: 1px solid var(--win-bar-line);
-  font: 500 12px/1 var(--font);
-  color: var(--win-title);
-}
-.notes .panel.folded .panel-head {
-  border-bottom: none;
-}
-.lights {
-  display: flex;
-  gap: 7px;
-  flex: none;
-}
-.light {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: transparent;
-  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.18);
-  transition: color 120ms ease;
-}
-.light.red {
-  background: #ff5f57;
-}
-.light.yellow {
-  background: #febc2e;
-}
-.light.green {
-  background: #28c840;
-}
-.light svg {
-  width: 7px;
-  height: 7px;
-}
-.lights:hover .light {
-  color: rgb(0 0 0 / 0.55);
-}
-/* the signature: heycanvas in the hand, centred like a window title */
-.notes .brand {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  font: 400 17px/1 var(--hand);
-  color: var(--strong);
-  pointer-events: none;
-}
-.notes .panel-src {
-  text-align: right;
-  font-weight: 400;
-}
-
-.notes .panel-title {
-  padding: 16px 18px 10px;
-  font: 600 19px/1.35 var(--font);
-  letter-spacing: -0.015em;
-  color: var(--strong);
-}
-
-/* start card */
-.notes .consent {
-  padding: 0 18px 18px;
-}
-.notes .meta {
-  gap: 0;
-  margin-bottom: 14px;
-}
-.notes .meta span {
-  height: auto;
-  padding: 0;
-  font: 400 13px/1.5 var(--font);
-  color: var(--text);
-  background: none;
-}
-.notes .meta span + span::before {
+.meta span + span::before {
   content: "·";
   margin: 0 7px;
 }
-.notes .plan {
-  padding: 0;
-  margin-bottom: 14px;
-  font: 400 14.5px/1.55 var(--font);
-  color: var(--text);
-  background: none;
-}
-.notes .plan li::before {
-  color: var(--text);
-  opacity: 0.7;
-}
-.notes .fine {
-  font: 400 13.5px/1.6 var(--font);
-  color: var(--text);
-}
-.notes .allow {
-  background: var(--hush);
-  border-radius: 10px;
-}
-.notes .allow:hover {
-  background: var(--hush-2);
-}
-.notes .allow b {
-  color: var(--strong);
-  font-size: 14px;
-}
-.notes .allow small {
-  color: var(--text);
-  font-size: 12.5px;
-}
-.notes .switch {
-  background: var(--hush-2);
-}
-.notes .allow input:checked + .switch {
-  background: var(--strong);
-}
-.notes .allow input:checked + .switch::after {
-  background: var(--win);
-}
-
-/* buttons: ink-filled for the main one, a hairline for the rest */
-.notes .actions {
-  padding: 2px 18px 16px;
-}
-.notes .consent .actions {
-  padding: 0;
-}
-.notes .actions button,
-.notes .act-ask button {
-  height: 34px;
-  padding: 0 16px;
-  border-radius: 9px;
-  font: 500 13.5px/1 var(--font);
-  color: var(--strong);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--hush-2);
-}
-.notes .actions .primary,
-.notes .actions .soft,
-.notes .act-yes {
-  color: var(--ink-btn-text);
-  background: var(--ink-btn);
-  box-shadow: none;
-}
-.notes .actions .primary:hover,
-.notes .actions .soft:hover,
-.notes .act-yes:hover {
-  background: color-mix(in srgb, var(--ink-btn) 82%, var(--win));
-}
-.notes .actions .quiet:hover,
-.notes .act-all:hover {
-  background: var(--hush);
-}
 
 /* the plan while running: the current step is highlighted like a marked sentence */
-.notes .progress {
-  display: none;
-}
-.notes .steps {
-  padding: 0 10px 10px;
-}
-.notes .steps li {
-  font: 400 14px/20px var(--font);
-  color: var(--text);
-  padding: 5px 8px;
-}
-.notes .steps .dot {
-  font: 500 10.5px/1 var(--font);
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--hush-2);
-}
-.notes .steps .doing {
-  color: var(--strong);
-  font-weight: 400;
-  background: none;
-}
-.notes .steps .doing .t {
+.steps .doing .t {
   background: var(--mark);
   padding: 1px 3px;
   margin: -1px -3px;
   border-radius: 2px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-}
-.notes .steps .doing .dot {
-  color: var(--ink-btn-text);
-  background: var(--strong);
-  box-shadow: none;
-}
-.notes .steps .done .dot {
-  background: none;
-  box-shadow: none;
-}
-
-/* Claude's words: big soft grey, the important part marked */
-.notes .say {
-  padding: 14px 18px;
-  font: 400 15.5px/1.6 var(--font);
-  color: var(--text);
-  border-top: 1px solid var(--rule);
-}
-.notes .md strong {
-  font-weight: 400;
-  color: var(--strong);
-  background: var(--mark);
-  padding: 1px 3px;
-  border-radius: 2px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-.notes .md code {
-  background: var(--hush);
-  color: var(--strong);
-}
-.notes .asked {
-  color: var(--text);
-  opacity: 0.8;
-}
-.notes .trusted {
-  color: var(--strong);
-}
-.notes .trusted-dot {
-  background: #28c840;
-}
-.notes .row {
-  margin: 0 12px 12px;
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--hush-2);
-  border-radius: 10px;
-}
-.notes .row:focus-within {
-  box-shadow: inset 0 0 0 1px var(--strong);
-}
-.notes .row textarea {
-  color: var(--strong);
-  font-family: var(--font);
-}
-.notes .send {
-  color: var(--ink-btn-text);
-  background: var(--ink-btn);
-}
-
-/* the approval bubble: a tiny window too */
-.notes .act-ask {
-  height: 44px;
-  padding: 0 6px 0 14px;
-  border-radius: 12px;
-  font: 500 13.5px/1 var(--font);
-  color: var(--strong);
-  background: var(--win);
-  box-shadow: var(--win-shadow);
-}
-.notes .act-ask button {
-  height: 30px;
-  padding: 0 12px;
-}
-.notes .act-no {
-  box-shadow: none !important;
-  color: var(--text) !important;
 }
 
 /* ---------- recording a tutorial (DESIGN.md "Recording") ---------- */

@@ -195,7 +195,7 @@ export async function illustrate(step: DraftStep, seed: number): Promise<string 
     }
   }
   if (step.keys) {
-    // the shortcut, written on a paper tag at the bottom
+    // the shortcut, written on a small tag at the bottom
     g.setTransform(1, 0, 0, 1, 0, 0);
     await document.fonts.load(`40px "Canvas Hand"`, step.keys).catch(() => undefined);
     const fs = Math.round(canvas.width / 22);

@@ -215,7 +215,7 @@ export function startMcpServer(run: ToolRunner): { url: string; stop: () => void
         return reply({
           protocolVersion: msg.params?.protocolVersion ?? "2025-06-18",
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "canvas", version: "0.1.0" },
+          serverInfo: { name: "heycanvas", version: "0.1.0" },
           instructions: "Tools to look at, point at, draw on and (with approval) operate the learner's screen, to teach a tutorial step by step.",
         });
       case "ping":

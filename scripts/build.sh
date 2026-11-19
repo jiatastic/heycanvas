@@ -1,43 +1,36 @@
 #!/bin/bash
-# Build web UI + core + mac shell into build/Canvas.app.
+# Build web UI + core + mac shell into build/heycanvas.app.
 #   ./scripts/build.sh          build
 #   ./scripts/build.sh --run    build, quit the running copy, launch the new one
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-APP="$ROOT/build/Canvas.app"
+APP="$ROOT/build/heycanvas.app"
 
 step() { printf '\033[1m▸ %s\033[0m\n' "$1"; }
 
+step "packages"
+bun install --silent
+
 step "web (lesson UI)"
-(cd web && bun install --silent && bun run build >/dev/null)
+(cd web && bun run build >/dev/null)
 
 step "core (TypeScript → single binary)"
-(cd core && bun install --silent && bun run build >/dev/null)
+(cd core && bun run build >/dev/null)
 
 step "mac shell (Swift)"
-SWIFT_FLAGS=(-O -swift-version 5 -target arm64-apple-macos14.0 -sdk "$(xcrun --show-sdk-path)")
-# Some Command Line Tools installs ship two modulemaps defining SwiftBridging; hide the stale one.
-CLT_SWIFT=/Library/Developer/CommandLineTools/usr/include/swift
-if [[ -f "$CLT_SWIFT/module.modulemap" && -f "$CLT_SWIFT/bridging.modulemap" && "$(xcode-select -p)" == /Library/Developer/CommandLineTools ]]; then
-  FIX="$ROOT/mac/.build/toolchain-fix"
-  mkdir -p "$FIX" && : >"$FIX/empty.modulemap"
-  cat >"$FIX/overlay.yaml" <<EOF
-{"version":0,"case-sensitive":"false","roots":[{"type":"directory","name":"$CLT_SWIFT","contents":[{"type":"file","name":"module.modulemap","external-contents":"$FIX/empty.modulemap"}]}]}
-EOF
-  SWIFT_FLAGS+=(-vfsoverlay "$FIX/overlay.yaml" -Xcc -ivfsoverlay -Xcc "$FIX/overlay.yaml")
-fi
+source scripts/swift-flags.sh
 mkdir -p mac/.build
-swiftc "${SWIFT_FLAGS[@]}" mac/Sources/Canvas/*.swift \
+swiftc -O "${SWIFT_FLAGS[@]}" mac/Sources/heycanvas/*.swift \
   -framework ScreenCaptureKit -framework WebKit -framework UniformTypeIdentifiers \
-  -o mac/.build/Canvas
+  -o mac/.build/heycanvas
 
 step "bundle"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp mac/Info.plist "$APP/Contents/Info.plist"
-cp mac/.build/Canvas "$APP/Contents/MacOS/Canvas"
-cp core/dist/canvas-core "$APP/Contents/MacOS/canvas-core"
+cp mac/.build/heycanvas "$APP/Contents/MacOS/heycanvas"
+cp core/dist/heycanvas-core "$APP/Contents/MacOS/heycanvas-core"
 cp -R web/dist "$APP/Contents/Resources/web"
 # Cua Driver, embedded (mac/vendor/cua-driver/README.md): reads other apps' controls, clicks/types in the background.
 CUA_SRC="${CUA_DRIVER_BIN:-/Applications/CuaDriver.app/Contents/MacOS/cua-driver}"
@@ -51,6 +44,8 @@ else
 fi
 
 step "sign"
+# The local signing identity keeps its old name: macOS ties the Screen Recording / Accessibility grants to it
+# (and to the bundle id), so renaming either would ask for both permissions again. Both change with Developer ID.
 ./scripts/setup-signing.sh >/dev/null
 KEYCHAIN="$ROOT/.signing/dev.keychain-db"
 security unlock-keychain -p canvas-dev "$KEYCHAIN"
@@ -60,7 +55,7 @@ while IFS= read -r k; do ORIG_KEYCHAINS+=("$k"); done < <(security list-keychain
 restore() { security list-keychains -d user -s "${ORIG_KEYCHAINS[@]}"; }
 trap restore EXIT
 security list-keychains -d user -s "${ORIG_KEYCHAINS[@]}" "$KEYCHAIN"
-codesign -f --keychain "$KEYCHAIN" -s "Canvas Local Dev" "$APP/Contents/MacOS/canvas-core"
+codesign -f --keychain "$KEYCHAIN" -s "Canvas Local Dev" "$APP/Contents/MacOS/heycanvas-core"
 # Nested helpers first, then the app. Re-signing drops Cua's own team entitlements: it runs as part of heycanvas.
 if [[ -f "$APP/Contents/Helpers/cua-driver" ]]; then
   codesign -f --keychain "$KEYCHAIN" -s "Canvas Local Dev" "$APP/Contents/Helpers/cua-driver"
@@ -72,7 +67,8 @@ trap - EXIT
 echo "✓ $APP"
 
 if [[ "${1:-}" == "--run" ]]; then
-  pkill -x Canvas 2>/dev/null && sleep 0.5 || true
+  pkill -x heycanvas 2>/dev/null && sleep 0.5 || true
+  pkill -x Canvas 2>/dev/null || true # builds from before the rename
   open "$APP"
   echo "✓ launched — menu bar ✎ → 示例教程, or open a heycanvas:// link"
 fi

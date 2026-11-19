@@ -1,6 +1,6 @@
 import Foundation
 
-/// Runs the shared TypeScript core (Contents/MacOS/canvas-core) and speaks JSON lines with it.
+/// Runs the shared TypeScript core (Contents/MacOS/heycanvas-core) and speaks JSON lines with it.
 final class CoreProcess {
     var onLine: ((String) -> Void)?
 
@@ -10,10 +10,10 @@ final class CoreProcess {
     private var stopping = false
 
     private var executableURL: URL {
-        if let override = ProcessInfo.processInfo.environment["CANVAS_CORE_PATH"] {
+        if let override = ProcessInfo.processInfo.environment["HEYCANVAS_CORE_PATH"] {
             return URL(fileURLWithPath: override)
         }
-        return Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/canvas-core")
+        return Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/heycanvas-core")
     }
 
     func start() {
@@ -52,7 +52,7 @@ final class CoreProcess {
         p.terminationHandler = { [weak self] proc in
             DispatchQueue.main.async {
                 guard let self, self.process === proc, !self.stopping else { return }
-                NSLog("Canvas: core exited (%d), restarting", proc.terminationStatus)
+                NSLog("heycanvas: core exited (%d), restarting", proc.terminationStatus)
                 self.process = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.start() }
             }
@@ -63,7 +63,7 @@ final class CoreProcess {
             process = p
             stdin = inPipe.fileHandleForWriting
         } catch {
-            NSLog("Canvas: failed to start core at %@: %@", executableURL.path, error.localizedDescription)
+            NSLog("heycanvas: failed to start core at %@: %@", executableURL.path, error.localizedDescription)
         }
     }
 
@@ -72,7 +72,7 @@ final class CoreProcess {
         do {
             try stdin.write(contentsOf: data)
         } catch {
-            NSLog("Canvas: write to core failed: %@", error.localizedDescription)
+            NSLog("heycanvas: write to core failed: %@", error.localizedDescription)
         }
     }
 
