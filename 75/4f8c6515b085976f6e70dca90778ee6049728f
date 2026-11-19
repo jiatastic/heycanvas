@@ -1,0 +1,61 @@
+site/src/config.ts
+  s_baffb866e9fe49::t_15a3a785feba7f 1-2
+site/src/home.ts
+  s_baffb866e9fe49::t_9658113cdb0a6d 1
+  s_baffb866e9fe49::t_5605c7fef4ee55 3
+  s_baffb866e9fe49::t_d493b96ef741cf 8
+  s_baffb866e9fe49::t_b1e8ba5cc45ad3 2,4-7,9
+site/src/render.ts
+  s_baffb866e9fe49::t_746246fa8f053b 1-56
+site/package.json
+  s_baffb866e9fe49::t_eb01b4eceb84be 1-10,12-20
+  s_baffb866e9fe49::t_2b45757cbca14a 11
+site/.gitignore
+  s_baffb866e9fe49::t_eb01b4eceb84be 1
+site/src/viewer.ts
+  s_baffb866e9fe49::t_04de4e311fd26b 2-3,5-19,26-71,74-79
+  s_baffb866e9fe49::t_ec5bef8dc78ec3 20-25,72
+  s_baffb866e9fe49::t_9658113cdb0a6d 1,4,73
+site/vite.config.ts
+  s_baffb866e9fe49::t_eb01b4eceb84be 1-18
+site/src/template.ts
+  s_baffb866e9fe49::t_5605c7fef4ee55 1-16
+site/new/index.html
+  s_baffb866e9fe49::t_15a3a785feba7f 1-14
+site/t/index.html
+  s_baffb866e9fe49::t_2b45757cbca14a 11-14
+  s_baffb866e9fe49::t_15a3a785feba7f 1-10,15-17
+site/index.html
+  s_baffb866e9fe49::t_15a3a785feba7f 1-10,22-26
+  s_baffb866e9fe49::t_2b45757cbca14a 11-21
+site/src/style.css
+  s_baffb866e9fe49::t_682888f1dfd14d 1-3,6-20,22-23,30-44,46,59-62,66,68-78,84-85,88-89,95-98,100-107,109-118,120-143,146-151,154,159,161-162,166-167,172,178-180,183,186,191-193,200,203,205-207,209-210,213-216,222-227,235-238,245-246,249-250,255-259,262,275-277,282,288-290,296-298,301-304,311-313,319-321,325-326,329-330,339,343-346,348-351,355,357-360,363,367,370-372,374,378-379,385-387,389-390,394,397-399,403,412-413,418-419,421-422,424-427,436,438-440,442-443,445-449,455-456,458-469,472-485
+  s_baffb866e9fe49::t_3f1fe6c333281c 4-5,21,24-29,45,47-58,63-65,67,79-83,86-87,90-94,99,108,119,144-145,152-153,155-158,160,163-165,168-171,173-177,181-182,184-185,187-190,194-199,201-202,204,208,211-212,217-221,228-234,239-244,247-248,251-254,260-261,263-274,278-281,283-287,291-295,299-300,305-310,314-318,322-324,327-328,331-338,340-342,347,352-354,356,361-362,364-366,368-369,373,375-377,380-384,388,391-393,395-396,400-402,404-411,414-417,420,423,428-435,437,441,444,450-454,457,470-471,486-493
+site/src/author.ts
+  s_baffb866e9fe49::t_89828c4e29a4e6 2,4,6-15,19-37,39,42-110
+  s_baffb866e9fe49::t_5605c7fef4ee55 5
+  s_baffb866e9fe49::t_9658113cdb0a6d 1,3,16-18,38,40-41
+site/src/share.ts
+  s_baffb866e9fe49::t_e04160a5ede0a5 1-2,4-5,7-32,34-56
+  s_baffb866e9fe49::t_d493b96ef741cf 3,6,33
+site/tsconfig.json
+  s_baffb866e9fe49::t_eb01b4eceb84be 1-13
+site/bun.lock
+  s_baffb866e9fe49::t_d2a4be58685220 1-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.23",
+  "base_commit_sha": "754f8c6515b085976f6e70dca90778ee6049728f",
+  "prompts": {},
+  "sessions": {
+    "s_baffb866e9fe49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85755781-1cd0-4521-befe-6a0eb165f68e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Haoxiang Jia <jiahaoxiangpersonal@gmail.com>"
+    }
+  }
+}
