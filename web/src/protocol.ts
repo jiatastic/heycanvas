@@ -6,7 +6,7 @@ type Mode = "off" | "draw" | "pass";
 
 /** Shell -> web */
 export type NativeToWeb =
-  /** Draw mode (⌃⌥D or the menu): draw takes the mouse and the keyboard, pass leaves the drawings and gives the screen back. */
+  /** Draw mode (⌥D or the menu): draw takes the mouse and the keyboard, pass leaves the drawings and gives the screen back. */
   | { type: "draw"; mode: Mode; insets?: { top?: number }; active?: boolean }
   /** Active display changed in a multi-display setup: only the active display shows the toolbar. */
   | { type: "display.active"; active: boolean; insets?: { top?: number } }
@@ -18,6 +18,8 @@ export type NativeToWeb =
   | { type: "draw.magnify"; m: number; x: number; y: number }
   /** Page scrolled / window moved underneath the screen layer in pass mode: shift screen drawings by (dx, dy) CSS px. */
   | { type: "draw.scroll"; dx: number; dy: number }
+  /** Active app / window / browser tab / Space changed on this display: swap the screen layer for that context. */
+  | { type: "context.change"; key: string }
   | { type: "capture.result"; reqId: string; ok: true; dataUrl: string }
   | { type: "capture.result"; reqId: string; ok: false; error: string; permission?: boolean }
   /** What's on the pasteboard: a picture (data URL) or text, whichever a paste should use. */

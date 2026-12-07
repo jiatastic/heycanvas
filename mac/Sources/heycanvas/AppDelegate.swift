@@ -2,20 +2,22 @@ import AppKit
 import Carbon
 
 /// heycanvas: a menu bar app that turns the screen into a canvas.
-/// ⌃⌥D draws on the screen; ⌃1 highlights the cursor, ⌃2 turns on spotlight, ⌃3 opens the zoom loupe.
+/// ⌥D draws on the screen; ⌃1 highlights the cursor, ⌃2 turns on spotlight, ⌃3 opens the zoom loupe.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var overlay: OverlayController!
     private var presenter: PresenterController!
 
     private var drawItem: NSMenuItem!
+    private var autoHideItem: NSMenuItem!
     private var haloItem: NSMenuItem!
     private var spotlightItem: NSMenuItem!
     private var zoomItem: NSMenuItem!
     private var offAllItem: NSMenuItem!
 
-    /// Global shortcuts: ⌃⌥D draw; ⌃1 cursor halo, ⌃2 spotlight, ⌃3 zoom loupe.
+    /// Global shortcuts: Double-tap ⌥ or ⌥D draw; ⌃1 cursor halo, ⌃2 spotlight, ⌃3 zoom loupe.
     private var drawKey: HotKey?
+    private var doubleTapOption: DoubleTapOption?
     private var haloKey: HotKey?
     private var spotlightKey: HotKey?
     private var zoomKey: HotKey?
@@ -27,7 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.presenter.setInDrawMode(mode == "draw")
         }
 
-        drawKey = HotKey(keyCode: kVK_ANSI_D, modifiers: controlKey | optionKey) { [weak self] in self?.overlay.toggleDrawKey() }
+        doubleTapOption = DoubleTapOption { [weak self] in self?.overlay.toggleDrawKey() }
+        drawKey = HotKey(keyCode: kVK_ANSI_D, modifiers: optionKey) { [weak self] in
+            self?.doubleTapOption?.cancel()
+            self?.overlay.toggleDrawKey()
+        }
         haloKey = HotKey(keyCode: kVK_ANSI_1, modifiers: controlKey) { [weak self] in self?.presenter.toggleHalo() }
         spotlightKey = HotKey(keyCode: kVK_ANSI_2, modifiers: controlKey) { [weak self] in self?.presenter.toggleSpotlight() }
         zoomKey = HotKey(keyCode: kVK_ANSI_3, modifiers: controlKey) { [weak self] in self?.presenter.toggleZoom() }
@@ -51,8 +57,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
         drawItem = menu.addItem(withTitle: "Draw on Screen", action: #selector(toggleDrawingFromMenu), keyEquivalent: "d")
-        drawItem.keyEquivalentModifierMask = [.control, .option]
+        drawItem.keyEquivalentModifierMask = [.option]
         drawItem.target = self
+
+        autoHideItem = menu.addItem(withTitle: "Auto-Hide on App / Tab Switch", action: #selector(toggleAutoHideFromMenu), keyEquivalent: "")
+        autoHideItem.target = self
 
         menu.addItem(.separator())
 
@@ -72,11 +81,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         offAllItem.target = self
         offAllItem.isHidden = true
 
-        let sizeHint = menu.addItem(withTitle: "Resize: ⌃=  ⌃−   Exit Spotlight/Zoom: Esc", action: nil, keyEquivalent: "")
+        let sizeHint = menu.addItem(withTitle: "Wake: Double-tap ⌥ or ⌥D   Resize: ⌃=  ⌃−   Exit: Esc", action: nil, keyEquivalent: "")
         sizeHint.isEnabled = false
 
         let conflicts: [String] = [
-            (drawKey, "⌃⌥D"),
+            (drawKey, "⌥D"),
             (haloKey, "⌃1"),
             (spotlightKey, "⌃2"),
             (zoomKey, "⌃3"),
@@ -98,6 +107,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleDrawingFromMenu() {
         // Let the menu close first, or it keeps the keyboard.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.overlay.setDrawMode(self.overlay.drawing ? "off" : "draw") }
+    }
+
+    @objc private func toggleAutoHideFromMenu() {
+        overlay.autoHideOnSwitch.toggle()
     }
 
     @objc private func toggleHaloFromMenu() {
@@ -134,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 extension AppDelegate: NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         drawItem.title = overlay.drawing ? "Stop Drawing" : "Draw on Screen"
+        autoHideItem.state = overlay.autoHideOnSwitch ? .on : .off
         haloItem.state = presenter.haloOn ? .on : .off
         spotlightItem.state = presenter.spotlightOn ? .on : .off
         zoomItem.state = presenter.zoomOn ? .on : .off

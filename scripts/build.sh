@@ -57,5 +57,5 @@ if [[ "${1:-}" == "--run" ]]; then
   pkill -x heycanvas 2>/dev/null && sleep 0.5 || true
   pkill -x Canvas 2>/dev/null || true # builds from before the rename
   open "$APP"
-  echo "✓ launched — press ⌃⌥D to draw on the screen (or menu bar ✎ → Draw on Screen)"
+  echo "✓ launched — double-tap ⌥ (or press ⌥D) to draw on the screen (or menu bar ✎ → Draw on Screen)"
 fi

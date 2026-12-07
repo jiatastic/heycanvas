@@ -33,6 +33,10 @@ final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelega
     var holding = false
     /// Tracks scrolling / window movement under screen drawings while in pass mode.
     private(set) var scrollTracker: ScrollTracker!
+    var anchorEnabled = false
+    var anchorRect: CGRect?
+    /// Last active window/tab context sent to this display's screen layer.
+    var lastContextKey: String?
 
     init(screen: NSScreen, displayID: CGDirectDisplayID, coordinator: OverlayController) {
         self.displayID = displayID
@@ -207,24 +211,47 @@ final class OverlayController: NSObject {
     /// The app you're working in (never us); gets the keyboard back when you stop drawing.
     private var previousApp: NSRunningApplication?
     private var pollTimer: Timer?
+    private var contextTickCount = 0
+    /// Wait for ⌥ to be released after ⌥D switches draw -> pass so pass mode doesn't briefly flash ⌥-hold.
+    private var waitOptionRelease = false
     /// Last tool/color/weight chosen on any display, replayed to newly added displays.
     private var lastToolSync: [String: Any]?
+    /// Auto-hide screen drawings when switching apps, windows, Spaces, or browser tabs (reappear on switch-back).
+    var autoHideOnSwitch: Bool {
+        didSet {
+            UserDefaults.standard.set(autoHideOnSwitch, forKey: "autoHideOnSwitch")
+            if autoHideOnSwitch && drawMode != "off" {
+                syncContexts(force: true)
+            }
+        }
+    }
 
-    /// Draw mode (⌃⌥D): off, draw (every overlay owns the mouse, active owns keyboard) or pass (drawings stay, you use the screen).
+    /// Draw mode (⌥D): off, draw (every overlay owns the mouse, active owns keyboard) or pass (drawings stay, you use the screen).
     private(set) var drawMode = "off"
     var drawing: Bool { drawMode != "off" }
     var onDrawModeChange: ((String) -> Void)?
 
     override init() {
+        self.autoHideOnSwitch = (UserDefaults.standard.object(forKey: "autoHideOnSwitch") as? Bool) ?? true
         super.init()
         syncScreens()
 
-        // Keep track of the app you're in, so the keyboard goes back to it.
+        // Keep track of the app you're in, so the keyboard goes back to it, and switch screen-layer context.
         if let app = NSWorkspace.shared.frontmostApplication, app != NSRunningApplication.current { previousApp = app }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             guard let self, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app != NSRunningApplication.current else { return }
             self.previousApp = app
+            if self.drawMode != "off" { self.syncContexts() }
+        }
+        ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.drawMode != "off" else { return }
+            self.syncContexts()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self, self.drawMode != "off" else { return }
+                self.syncContexts()
+            }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.syncScreens()
@@ -295,7 +322,97 @@ final class OverlayController: NSObject {
                 activateDisplay(next)
             }
         }
+        if drawMode != "off" { syncContexts() }
         Log.write("displays synced (\(overlays.count))")
+    }
+
+    // MARK: - Per-app / per-window / per-tab screen context
+
+    /// Strips volatile unread counts ("(3) ") and unsaved dots ("● ") so notifications or edits don't hide drawings.
+    private static func normalizeWindowTitle(_ raw: String) -> String {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return "" }
+        s = s.replacingOccurrences(of: #"^(?:(?:\(\d+\+?\)|\[\d+\+?\])\s*)+"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"^[•●◉*]\s+"#, with: "", options: .regularExpression)
+        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.count > 160 ? String(s.prefix(160)) : s
+    }
+
+    /// Resolves the topmost regular app window (plus normalized title when Screen Recording is granted) on each display.
+    private func contextKeysByDisplay() -> [CGDirectDisplayID: String] {
+        let displayRects: [(id: CGDirectDisplayID, bounds: CGRect)] = overlays.keys.map { ($0, CGDisplayBounds($0)) }
+        var result: [CGDirectDisplayID: String] = [:]
+        guard !displayRects.isEmpty else { return result }
+
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        let opts: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else {
+            for d in displayRects { result[d.id] = "desktop" }
+            return result
+        }
+
+        var policyCache: [pid_t: (regular: Bool, bundle: String)] = [:]
+
+        for win in list {
+            if result.count == displayRects.count { break }
+            let layer = (win[kCGWindowLayer as String] as? Int) ?? -1
+            guard layer == 0 else { continue }
+            let alpha = (win[kCGWindowAlpha as String] as? Double) ?? 1.0
+            guard alpha > 0.05 else { continue }
+            guard let pid = win[kCGWindowOwnerPID as String] as? Int32, pid != selfPID else { continue }
+
+            var bounds = CGRect.zero
+            guard let boundsDict = win[kCGWindowBounds as String] as? NSDictionary,
+                  CGRectMakeWithDictionaryRepresentation(boundsDict, &bounds),
+                  bounds.width >= 120, bounds.height >= 120 else { continue }
+
+            let appInfo: (regular: Bool, bundle: String)
+            if let cached = policyCache[pid] {
+                appInfo = cached
+            } else {
+                let app = NSRunningApplication(processIdentifier: pid)
+                let fallback = (win[kCGWindowOwnerName as String] as? String) ?? "pid-\(pid)"
+                let info = (app?.activationPolicy == .regular, app?.bundleIdentifier ?? fallback)
+                policyCache[pid] = info
+                appInfo = info
+            }
+            guard appInfo.regular else { continue }
+
+            var bestID: CGDirectDisplayID?
+            var bestArea: CGFloat = 0
+            for d in displayRects {
+                let inter = bounds.intersection(d.bounds)
+                guard !inter.isNull, inter.width >= 80, inter.height >= 80 else { continue }
+                let area = inter.width * inter.height
+                if area > bestArea {
+                    bestArea = area
+                    bestID = d.id
+                }
+            }
+            guard let targetID = bestID, result[targetID] == nil else { continue }
+
+            let wid = (win[kCGWindowNumber as String] as? Int) ?? 0
+            let title = Self.normalizeWindowTitle((win[kCGWindowName as String] as? String) ?? "")
+            result[targetID] = title.isEmpty ? "\(appInfo.bundle):\(wid)" : "\(appInfo.bundle):\(wid):\(title)"
+        }
+
+        for d in displayRects where result[d.id] == nil {
+            result[d.id] = "desktop"
+        }
+        return result
+    }
+
+    private func syncContexts(force: Bool = false) {
+        guard autoHideOnSwitch, drawMode != "off" else { return }
+        let keys = contextKeysByDisplay()
+        for (id, overlay) in overlays {
+            guard let key = keys[id] else { continue }
+            if force || overlay.lastContextKey != key {
+                overlay.lastContextKey = key
+                overlay.scrollTracker.resetState()
+                overlay.send(["type": "context.change", "key": key])
+            }
+        }
     }
 
     // MARK: - Active display & mouse pass-through polling
@@ -346,11 +463,22 @@ final class OverlayController: NSObject {
 
         guard drawMode == "pass" else { return }
 
+        // Poll at 5Hz (every 200ms) while in pass mode so browser tab switches and window raises swap contexts cleanly.
+        contextTickCount += 1
+        if contextTickCount >= 12 {
+            contextTickCount = 0
+            if !buttons && !overlays.values.contains(where: { $0.holding }) {
+                syncContexts()
+            }
+        }
+
         // Start ⌥-hold only between clicks on whichever display the cursor is over; finish a stroke even if ⌥ comes up first.
         let flags = NSEvent.modifierFlags.intersection([.option, .command, .control])
         let hoveredID = displayID(at: mouse)
 
-        if let held = overlays.values.first(where: { $0.holding }) {
+        if waitOptionRelease {
+            if !flags.contains(.option) { waitOptionRelease = false }
+        } else if let held = overlays.values.first(where: { $0.holding }) {
             let keep = (flags == .option) || buttons
             if !keep {
                 held.holding = false
@@ -400,24 +528,32 @@ final class OverlayController: NSObject {
                 if let scr = screen(for: id) { msg["insets"] = Self.insets(scr) }
                 overlay.send(msg)
             }
+            syncContexts()
             if let activeID = activeDisplayID, let active = overlays[activeID] {
                 active.panel.makeKey()
                 active.panel.makeFirstResponder(active.webView)
             }
             startPolling()
         case "pass":
+            contextTickCount = 0
+            waitOptionRelease = NSEvent.modifierFlags.contains(.option)
             for (id, overlay) in overlays {
                 overlay.holding = false
+                overlay.scrollTracker.setAnchor(enabled: overlay.anchorEnabled, rect: overlay.anchorRect)
                 var msg: [String: Any] = ["type": "draw", "mode": "pass", "active": id == activeDisplayID]
                 if let scr = screen(for: id) { msg["insets"] = Self.insets(scr) }
                 overlay.send(msg)
             }
+            syncContexts()
             if anyKey { previousApp?.activate() }
             startPolling()
         default:
             stopPolling()
             for overlay in overlays.values {
                 overlay.holding = false
+                overlay.anchorEnabled = false
+                overlay.anchorRect = nil
+                overlay.lastContextKey = nil
                 overlay.scrollTracker.stop()
                 overlay.drawRects = []
                 overlay.setIgnoresMouse(true)
@@ -429,7 +565,7 @@ final class OverlayController: NSObject {
         onDrawModeChange?(mode)
     }
 
-    /// ⌃⌥D: start drawing, or switch between drawing and using the screen (the drawings stay).
+    /// ⌥D: start drawing, or switch between drawing and using the screen (the drawings stay).
     func toggleDrawKey() {
         setDrawMode(drawMode == "draw" ? "pass" : "draw")
     }
@@ -525,6 +661,9 @@ final class OverlayController: NSObject {
                 var msg: [String: Any] = ["type": "draw", "mode": drawMode, "active": sender.displayID == activeDisplayID]
                 if let scr = screen(for: sender.displayID) { msg["insets"] = Self.insets(scr) }
                 sender.send(msg)
+                if let key = sender.lastContextKey {
+                    sender.send(["type": "context.change", "key": key])
+                }
             }
             if let lastToolSync { sender.send(lastToolSync) }
         case "draw":
@@ -539,6 +678,8 @@ final class OverlayController: NSObject {
                let w = r["w"] as? Double, let h = r["h"] as? Double {
                 rect = CGRect(x: x, y: y, width: w, height: h)
             }
+            sender.anchorEnabled = active
+            sender.anchorRect = rect
             sender.scrollTracker.setAnchor(enabled: active && drawMode == "pass", rect: rect)
         case "tool.sync":
             var msg: [String: Any] = ["type": "tool.sync"]

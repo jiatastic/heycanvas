@@ -38,7 +38,7 @@
   cursor: pointer;
 }
 
-/* ---------- Drawing on the screen yourself (⌃⌥D, sketch/): a small tldraw on your screen, plus a board ---------- */
+/* ---------- Drawing on the screen yourself (⌥D, sketch/): a small tldraw on your screen, plus a board ---------- */
 
 .sketch-layer {
   position: fixed;

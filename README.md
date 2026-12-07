@@ -10,7 +10,7 @@
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111111?style=for-the-badge)](https://github.com/jiatastic/heycanvas/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge)](LICENSE)
 
-*Draw over any app (`⌃⌥D`). Keep scrolling — your ink stays glued to the page (`G`).<br/>Freeze screens onto an infinite board (`F`). Present with a laser (`K`), cursor halo (`⌃1`), spotlight (`⌃2`), and live 60fps zoom loupe (`⌃3`).*
+*Draw over any app (**Double-tap `⌥`** or `⌥D`). Keep scrolling — your ink stays glued to the page (`G`).<br/>Freeze screens onto an infinite board (`F`). Present with a laser (`K`), cursor halo (`⌃1`), spotlight (`⌃2`), and live 60fps zoom loupe (`⌃3`).*
 
 <br/>
 
@@ -34,7 +34,7 @@ Existing screen-drawing tools cost $15, freeze your workflow until you clear the
 
 ```mermaid
 flowchart LR
-    A["⌃⌥D Draw on Screen<br/>Pen · Highlighter · Laser · Shapes · Text"] --> B["Esc Keep Working<br/>Hold ⌥ anytime to add ink"]
+    A["⌥⌥ / ⌥D Draw on Screen<br/>Pen · Highlighter · Laser · Shapes · Text"] --> B["Esc Keep Working<br/>Hold ⌥ anytime to add ink"]
     B --> C["G Vision Scroll-Lock<br/>Ink moves with scrolling pages & windows"]
     A --> D["F Freeze to Board<br/>Screen + ink land on an infinite canvas"]
     A --> E["⌘S Export PNG<br/>Saves to ~/Pictures & copies to clipboard"]
@@ -50,7 +50,7 @@ flowchart LR
     <td width="50%" align="center">
       <img src="assets/hero-screen.png" alt="Drawing over a vibrant startup launch page and dark live-telemetry dashboard with laser pointer, straight highlighter, and translucent fill" />
       <br/>
-      <sub><b>Screen Layer (<code>⌃⌥D</code>)</b> — Hand-drawn ink & glowing laser that reads cleanly on both light and dark apps</sub>
+      <sub><b>Screen Layer (<code>⌥D</code>)</b> — Hand-drawn ink & glowing laser that reads cleanly on both light and dark apps</sub>
     </td>
     <td width="50%" align="center">
       <img src="assets/hero-board.png" alt="Launch desktop frozen onto the warm dot-grid infinite board with selection handles and zoom" />
@@ -125,7 +125,7 @@ bun run dev:web   # open http://localhost:5173/?draw
 
 | Shortcut | Action |
 | :--- | :--- |
-| `⌃⌥D` | Toggle **Draw on Screen** ↔ **Pass Mode** *(drawings stay visible)* |
+| `⌥⌥` *(double-tap)* / `⌥D` | Toggle **Draw on Screen** ↔ **Pass Mode** *(drawings stay visible)* |
 | `Hold ⌥` + drag | Quick-draw over live apps while in Pass Mode |
 | `⌃1` | Toggle **Cursor Highlight Halo** *(with left/right click ripples)* |
 | `⌃2` | Toggle **Spotlight** *(dims surrounding screen)* |

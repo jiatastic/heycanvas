@@ -46,8 +46,8 @@ import {
  * canvas you can zoom out of and keep drawing around. B switches layers.
  *
  * Three modes, kept in step with the shell:
- *   draw  the overlay has the mouse and the keyboard (⌃⌥D, or picking a tool)
- *   pass  "Use the screen" (Esc, or ⌃⌥D while drawing): the screen drawings stay, clicks and keys go to your apps,
+ *   draw  the overlay has the mouse and the keyboard (⌥D, or picking a tool)
+ *   pass  "Use the screen" (Esc, or ⌥D while drawing): the screen drawings stay, clicks and keys go to your apps,
  *         only the toolbar still takes the mouse; hold ⌥ to draw over the apps without leaving (the shell tells us)
  *   off   the ✕ (or the menu): the screen drawings go; the board stays (saved, it survives a restart)
  * ⌘S / ⌘⇧E saves a PNG (the screen with your drawings, or the board / the selection) to ~/Pictures/heycanvas and
@@ -77,6 +77,7 @@ type Tool = "select" | "hand" | "pen" | "highlighter" | "laser" | "arrow" | "lin
 type Mode = "off" | "draw" | "pass";
 type View = "screen" | "board";
 type Layer = { shapes: Shape[]; history: History<Shape[]>; cam: Camera; renderer: Renderer; g: SVGGElement };
+type ScreenSnapshot = { shapes: Shape[]; history: History<Shape[]>; cam: Camera };
 type LaserTrail = { color: string; width: number; pts: { x: number; y: number; t: number }[] };
 
 type Grip = { kind: "resize"; handle: Handle; p: Pt } | { kind: "end"; which: 0 | 1; id: string; p: Pt };
@@ -230,6 +231,11 @@ export function mountSketch(opts: SketchOptions = {}) {
   const assets = new Map<string, string>();
   const mkLayer = (g: SVGGElement): Layer => ({ shapes: [], history: new History(), cam: { x: 0, y: 0, z: 1 }, renderer: new Renderer(g, assets), g });
   const layers: Record<View, Layer> = { screen: mkLayer(inkScreen), board: mkLayer(inkBoard) };
+  /** Per-app / per-window / per-tab screen drawings saved in memory so switching away hides them and switching back restores them. */
+  const MAX_SCREEN_CONTEXTS = 60;
+  const screenContexts = new Map<string, ScreenSnapshot>();
+  let currentContext = "default";
+  let pendingContext: string | null = null;
   let view: View = "screen";
   let mode: Mode = "off";
   /** Multi-display: only the active display shows the toolbar; drawings stay visible on every display. */
@@ -264,23 +270,33 @@ export function mountSketch(opts: SketchOptions = {}) {
   // ---------- rendering ----------
 
   let lastAnchorKey = "";
-  const reportAnchor = () => {
+  let anchorTimer = 0;
+  const reportAnchor = (immediate = false) => {
     if (!bridge.available || opts.page) return;
-    const S = layers.screen;
-    const active = followScroll && mode === "pass" && view === "screen" && S.shapes.length > 0;
-    const b = active ? union(S.shapes.map(bounds)) : null;
-    const rect = b
-      ? {
-          x: Math.round(b.x * S.cam.z + S.cam.x),
-          y: Math.round(b.y * S.cam.z + S.cam.y),
-          w: Math.round(b.w * S.cam.z),
-          h: Math.round(b.h * S.cam.z),
-        }
-      : undefined;
-    const key = active && rect ? `1:${Math.round(rect.x / 16)},${Math.round(rect.y / 16)},${Math.round(rect.w / 16)},${Math.round(rect.h / 16)}` : "0";
-    if (key === lastAnchorKey) return;
-    lastAnchorKey = key;
-    bridge.post({ type: "draw.anchor", active, ...(rect ? { bounds: rect } : {}) });
+    const sendNow = () => {
+      anchorTimer = 0;
+      const S = layers.screen;
+      const active = followScroll && mode === "pass" && view === "screen" && S.shapes.length > 0;
+      const b = active ? union(S.shapes.map(bounds)) : null;
+      const rect = b
+        ? {
+            x: Math.round(b.x * S.cam.z + S.cam.x),
+            y: Math.round(b.y * S.cam.z + S.cam.y),
+            w: Math.round(b.w * S.cam.z),
+            h: Math.round(b.h * S.cam.z),
+          }
+        : undefined;
+      const key = active && rect ? `1:${Math.round(rect.x / 16)},${Math.round(rect.y / 16)},${Math.round(rect.w / 16)},${Math.round(rect.h / 16)}` : "0";
+      if (key === lastAnchorKey) return;
+      lastAnchorKey = key;
+      bridge.post({ type: "draw.anchor", active, ...(rect ? { bounds: rect } : {}) });
+    };
+    if (immediate) {
+      clearTimeout(anchorTimer);
+      sendNow();
+    } else if (!anchorTimer) {
+      anchorTimer = window.setTimeout(sendNow, 120);
+    }
   };
 
   const render = () => {
@@ -637,6 +653,55 @@ export function mountSketch(opts: SketchOptions = {}) {
     if (mode === "pass") reportBar();
   };
 
+  const switchScreenContext = (nextKey: string) => {
+    if (opts.page || !nextKey) return;
+    if (nextKey === currentContext) {
+      pendingContext = null;
+      return;
+    }
+    if (op) {
+      pendingContext = nextKey;
+      return;
+    }
+    pendingContext = null;
+    if (currentContext === "default") {
+      currentContext = nextKey;
+      reportAnchor(true);
+      return;
+    }
+    if (view === "screen" && editing) commitText();
+    const S = layers.screen;
+    if (S.shapes.length) {
+      screenContexts.delete(currentContext);
+      screenContexts.set(currentContext, { shapes: S.shapes, history: S.history, cam: S.cam });
+      if (screenContexts.size > MAX_SCREEN_CONTEXTS) {
+        const oldest = screenContexts.keys().next().value;
+        if (oldest !== undefined) screenContexts.delete(oldest);
+      }
+    } else {
+      screenContexts.delete(currentContext);
+    }
+    currentContext = nextKey;
+    const restored = screenContexts.get(nextKey);
+    if (restored) {
+      screenContexts.delete(nextKey);
+      screenContexts.set(nextKey, restored);
+      S.shapes = restored.shapes;
+      S.history = restored.history;
+      S.cam = restored.cam;
+    } else {
+      S.shapes = [];
+      S.history = new History();
+      S.cam = { x: 0, y: 0, z: 1 };
+    }
+    if (view === "screen") {
+      selected = new Set();
+      clearLaser();
+      render();
+    }
+    reportAnchor(true);
+  };
+
   const setMode = (m: Mode, insets?: { top?: number }, active?: boolean) => {
     if (insets?.top != null) layer.style.setProperty("--sketch-top", `${insets.top}px`);
     if (active !== undefined) {
@@ -670,13 +735,16 @@ export function mountSketch(opts: SketchOptions = {}) {
         cancelText();
         clearLaser();
         flushPersist();
+        screenContexts.clear();
+        currentContext = "default";
+        pendingContext = null;
         layers.screen.shapes = [];
         layers.screen.cam = { x: 0, y: 0, z: 1 };
         layers.screen.history.clear();
       }
       render();
     }
-    reportAnchor();
+    reportAnchor(true);
     refreshBar();
   };
   /** In pass mode the shell lets only the toolbar take the mouse: tell it where the toolbar is (once it's laid out). */
@@ -714,15 +782,19 @@ export function mountSketch(opts: SketchOptions = {}) {
       if (mode === "draw" && view === "board" && !op) setCam(zoomAt(cam(), [m.x, m.y], cam().z * (1 + m.m)));
     } else if (m.type === "draw.scroll") {
       if (mode === "pass" && view === "screen" && followScroll && !op && layers.screen.shapes.length) {
-        layers.screen.cam = { x: layers.screen.cam.x + m.dx, y: layers.screen.cam.y + m.dy, z: 1 };
-        render();
+        const c = (layers.screen.cam = { x: layers.screen.cam.x + m.dx, y: layers.screen.cam.y + m.dy, z: 1 });
+        inkScreen.setAttribute("transform", `matrix(${c.z} 0 0 ${c.z} ${c.x} ${c.y})`);
+        laserG.setAttribute("transform", `matrix(${c.z} 0 0 ${c.z} ${c.x} ${c.y})`);
+        reportAnchor();
       }
+    } else if (m.type === "context.change") {
+      switchScreenContext(m.key);
     } else if (m.type === "board.data") loadBoard(m.json);
   });
   /** A change made here (a key, the toolbar): the shell hands the mouse and keyboard over to match. */
   const request = (m: Mode) => {
-    setMode(m);
     bridge.post({ type: "draw", mode: m });
+    setMode(m);
   };
 
   // ---------- camera ----------
@@ -820,7 +892,7 @@ export function mountSketch(opts: SketchOptions = {}) {
   const toggleFollowScroll = () => {
     followScroll = !followScroll;
     refreshBar();
-    reportAnchor();
+    reportAnchor(true);
     say(followScroll ? "Follow scroll on" : "Follow scroll off", undefined, 1600);
   };
 
@@ -1086,6 +1158,7 @@ export function mountSketch(opts: SketchOptions = {}) {
     }
     render();
     updateCursor();
+    if (pendingContext) switchScreenContext(pendingContext);
   };
   layer.addEventListener("pointerup", endOp);
   layer.addEventListener("pointercancel", endOp);
@@ -1104,6 +1177,7 @@ export function mountSketch(opts: SketchOptions = {}) {
     if (o.kind === "marquee") selected = o.base;
     render();
     updateCursor();
+    if (pendingContext) switchScreenContext(pendingContext);
   };
 
   /** The eraser ring sweeps from a to b; anything it touches goes. */
@@ -1473,7 +1547,7 @@ export function mountSketch(opts: SketchOptions = {}) {
     altDown = false;
   });
 
-  // Outside the app there's no shell: do its part here (⌃⌥D, and holding ⌥ to draw while using the screen).
+  // Outside the app there's no shell: do its part here (⌥D, and holding ⌥ to draw while using the screen).
   if (!bridge.available) {
     const setHold = (on: boolean) => {
       holding = on && mode === "pass";
@@ -1483,7 +1557,7 @@ export function mountSketch(opts: SketchOptions = {}) {
     window.addEventListener(
       "keydown",
       (e) => {
-        if (e.ctrlKey && e.altKey && e.code === "KeyD") {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyD") {
           e.preventDefault();
           e.stopPropagation();
           request(mode === "draw" ? "pass" : "draw");
