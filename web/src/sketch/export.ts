@@ -57,7 +57,6 @@ export async function renderPNG(shapes: readonly Shape[], assets: ReadonlyMap<st
       case "highlighter":
         ctx.save();
         ctx.globalAlpha = HIGHLIGHT_ALPHA;
-        if (o.background) ctx.globalCompositeOperation = "multiply";
         ctx.strokeStyle = s.color;
         ctx.lineWidth = strokeWidth(s);
         ctx.stroke(new Path2D(smooth(s.points)));

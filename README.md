@@ -1,39 +1,106 @@
+<div align="center">
+
 # heycanvas
 
-**Your Mac's screen is a canvas.** Draw over any app, keep working with your drawings attached to scrolling pages, freeze screens onto an infinite board, and run live cursor/spotlight/zoom tools for demos and recordings.
+### Stop saying *"no, the other button."*
 
-Free and open source (MIT). Native macOS menu bar app (macOS 14+, Apple Silicon). 100% local — no account, no telemetry.
+**The open-source screen pen, scroll-locked annotator, infinite board, and presenter toolkit for macOS.**
+
+[![Download v0.1.0](https://img.shields.io/badge/Download-heycanvas.dmg-1f3fd1?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/jiatastic/heycanvas/releases/latest)
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111111?style=for-the-badge)](https://github.com/jiatastic/heycanvas/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge)](LICENSE)
+
+*Draw over any app (`⌃⌥D`). Keep scrolling — your ink stays glued to the page (`G`).<br/>Freeze screens onto an infinite board (`F`). Present with a laser (`K`), cursor halo (`⌃1`), spotlight (`⌃2`), and live 60fps zoom loupe (`⌃3`).*
+
+<br/>
+
+<img src="assets/demo.gif" alt="heycanvas live demo: hand-drawn annotations over dark code and light dashboards, fading laser pointer, and freezing the screen onto an infinite board" width="100%" />
+
+</div>
 
 ---
 
-## Features
+## The Problem
 
-- **Draw over anything (`⌃⌥D`)**: Transparent overlay above all apps (including full-screen apps and multi-display setups) with hand-drawn [rough.js](https://roughjs.com/) shapes and handwriting fonts.
-- **Keep working (`Esc` + hold `⌥`)**: Press `Esc` to hand the screen back to your apps while drawings stay visible. Hold `⌥` and drag anytime to add strokes without switching modes.
-- **Follow scroll (`G`)**: In pass mode, annotations stick to scrolling web pages, docs, and moving windows via Apple Vision pixel tracking (falls back to scroll-wheel tracking if Screen Recording permission is not granted).
-- **Freeze to an infinite board (`F` / `B`)**: Capture the screen + your annotations onto a persistent warm-paper infinite canvas (`board.json`), line up multiple screens side by side, pan/zoom, and draw arrows between them.
-- **Presenter & recording tools (work anytime, outside draw mode)**:
-  - **`⌃1`** Cursor highlight halo with left/right click ripples
-  - **`⌃2`** Spotlight dimming around the cursor
-  - **`⌃3`** Live 60fps zoom loupe (`1.5×`–`4.0×`)
-  - **`⌃=` / `⌃−`** Resize spotlight or magnification; **`Esc`** exits spotlight/zoom immediately
-- **Vector editing & instant export**: Select, move, resize, recolor (`1–4`), adjust stroke weight (`[`/`]`), paste images/text (`⌘V`), 200-step undo/redo, and **`⌘S`** to save a composite PNG to `~/Pictures/heycanvas` and copy it to the clipboard.
+Explaining something on a computer shouldn't take a screenshot, a second app, three arrows, and a 10-minute call that could have been a circle.
+
+Existing screen-drawing tools cost $15, freeze your workflow until you clear the screen, detach the moment you scroll a page, and throw away everything you drew the second you're done.
+
+**heycanvas gives you a pen directly on your Mac — for free.**
+
+---
+
+## How It Flows
+
+```mermaid
+flowchart LR
+    A["⌃⌥D Draw on Screen<br/>Pen · Highlighter · Laser · Shapes · Text"] --> B["Esc Keep Working<br/>Hold ⌥ anytime to add ink"]
+    B --> C["G Vision Scroll-Lock<br/>Ink moves with scrolling pages & windows"]
+    A --> D["F Freeze to Board<br/>Screen + ink land on an infinite canvas"]
+    A --> E["⌘S Export PNG<br/>Saves to ~/Pictures & copies to clipboard"]
+    F["⌃1 Halo · ⌃2 Spotlight · ⌃3 Zoom<br/>Native 60fps presenter tools anytime"]
+```
+
+---
+
+## Screen Layer vs. Infinite Board
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/hero-screen.png" alt="Drawing over dark VSCode and light metrics with laser pointer, straight highlighter, and translucent fill" />
+      <br/>
+      <sub><b>Screen Layer (<code>⌃⌥D</code>)</b> — Hand-drawn ink & glowing laser that reads cleanly on both dark and light apps</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/hero-board.png" alt="Screen frozen onto the warm dot-grid infinite board with selection handles and zoom" />
+      <br/>
+      <sub><b>Infinite Board (<code>F</code> / <code>B</code>)</b> — Freeze multiple screens side by side, pan/zoom, and connect ideas (auto-saved locally)</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Why heycanvas?
+
+| Capability | **heycanvas** | Presentify | macOS Screenshot |
+| --- | :---: | :---: | :---: |
+| Price | **Free & Open Source (MIT)** | $14.99 | Built-in |
+| Draw over any app & full-screen Space | ✅ | ✅ | ❌ |
+| Keep clicking & typing while ink stays (`Esc` + hold `⌥`) | ✅ | ✅ | ❌ |
+| **Annotations follow scrolling pages & dragged windows (`G`)** | ✅ *(Apple Vision)* | ❌ | ❌ |
+| **Freeze screens onto a persistent infinite board (`F`)** | ✅ | ❌ *(single blank board)* | ❌ |
+| **Editable vector shapes** (select, resize, recolor, paste, 200× undo) | ✅ | Limited | ❌ |
+| Auto-fading Laser (`K`), Highlighter (`M`), `⌥` Translucent Fill | ✅ | ✅ | ❌ |
+| Cursor Halo (`⌃1`), Spotlight (`⌃2`), 60fps Zoom Loupe (`⌃3`) | ✅ | ✅ | ❌ |
+| Multi-display native overlays | ✅ | ✅ | ❌ |
+| Instant composite PNG save + clipboard copy (`⌘S`) | ✅ | Manual screenshot | Static only |
+
+---
+
+## Built for 4 Everyday Moments
+
+1. **Live calls & demos (Zoom / Meet / Slack Huddles)** — Point with the fading laser (`K`), highlight metrics with translucent boxes (`R` + `⌥`), hit `Esc` to keep clicking your live app, and hold `⌥` to add strokes mid-sentence.
+2. **Async bug reports & PR reviews** — Circle the off-by-one bug, straight-highlight the failing test (`M` + `⇧`), press `⌘S`, and paste the annotated PNG straight into Slack, Linear, or GitHub in 3 seconds.
+3. **Tutorials, courses & Loom recordings** — Toggle **Cursor Halo (`⌃1`)** with left/right click ripples, **Spotlight (`⌃2`)** to dim distractions, and **Zoom Loupe (`⌃3`)** so tiny code and menus stay sharp on 4K recordings. Press **`Esc`** anytime to dismiss.
+4. **Visual thinking across multiple screens** — Press **`F`** to freeze a PR, a Figma frame, and a dashboard onto one infinite warm-paper board (`board.json`), line them up, and draw arrows between them.
 
 ---
 
 ## Install
 
-### Option 1: Download from Releases
+### Download (macOS 14+ · Apple Silicon)
 
-1. Download `heycanvas.dmg` from [GitHub Releases](https://github.com/jiatastic/heycanvas/releases).
-2. Drag **heycanvas.app** into **Applications**.
-3. Because community builds are not notarized with an Apple Developer ID yet, run once in Terminal before opening:
+1. Download **`heycanvas.dmg`** from [**GitHub Releases**](https://github.com/jiatastic/heycanvas/releases/latest).
+2. Drag **`heycanvas.app`** into **`Applications`**.
+3. Community builds are not Apple-notarized yet — run once in Terminal so macOS Gatekeeper lets it open:
    ```bash
    xattr -cr /Applications/heycanvas.app
    ```
-4. Launch **heycanvas** (look for the ✎ icon in the menu bar).
+4. Launch **heycanvas** and look for the **✎** icon in your menu bar.
 
-### Option 2: Build from source
+### Build from Source
 
 Requires **macOS 14+**, **Apple Silicon**, **Xcode Command Line Tools** (`swiftc`), and **[Bun](https://bun.sh)**.
 
@@ -44,90 +111,93 @@ bun install
 ./scripts/build.sh --run
 ```
 
-Try the drawing engine in a browser without the Mac shell:
+Want to try just the drawing canvas in a browser?
 
 ```bash
-bun run dev:web
-# open http://localhost:5173/?draw
+bun run dev:web   # open http://localhost:5173/?draw
 ```
 
 ---
 
 ## Shortcuts
 
-### Global (anywhere on your Mac)
+### Global *(work from any app)*
 
 | Shortcut | Action |
-|---|---|
-| `⌃⌥D` | Toggle drawing on screen / pass mode (drawings stay) |
-| `⌃1` | Toggle cursor highlight halo + click ripples |
-| `⌃2` | Toggle spotlight dimming |
-| `⌃3` | Toggle live zoom loupe |
-| `⌃=` / `⌃−` | Resize spotlight or zoom level (while active) |
-| `Esc` | Exit draw mode to pass mode, or dismiss spotlight/zoom |
-| Hold `⌥` + drag | Quick-draw over apps while in pass mode |
+| :--- | :--- |
+| `⌃⌥D` | Toggle **Draw on Screen** ↔ **Pass Mode** *(drawings stay visible)* |
+| `Hold ⌥` + drag | Quick-draw over live apps while in Pass Mode |
+| `⌃1` | Toggle **Cursor Highlight Halo** *(with left/right click ripples)* |
+| `⌃2` | Toggle **Spotlight** *(dims surrounding screen)* |
+| `⌃3` | Toggle **Live Zoom Loupe** *(1.5× – 4.0×)* |
+| `⌃=` / `⌃−` | Resize Spotlight or Zoom magnification *(active only while on)* |
+| `Esc` | Leave Draw Mode → Pass Mode, or instantly dismiss Spotlight / Zoom |
 
-### Drawing tools (in draw mode)
+<details>
+<summary><b>All drawing &amp; board shortcuts (click to expand)</b></summary>
+
+<br/>
 
 | Key | Tool / Action |
-|---|---|
-| `V` | Select (drag to move, handles to resize, `⇧` constrain) |
-| `P` | Pen |
-| `M` | Highlighter (`⇧` for straight line) |
-| `K` | Laser pointer (glows and fades out automatically) |
-| `A` / `L` | Arrow / Line (`⇧` snaps to 15°) |
-| `R` / `O` | Rectangle / Ellipse (hold `⌥` for translucent fill, `⇧` square/circle) |
-| `T` | Text (double-click canvas or existing text; `⌘Enter` / `Esc` to commit) |
+| :--- | :--- |
+| `V` | Select *(drag to move, handles to resize, `⇧` lock aspect/axis)* |
+| `P` | Pen *(smooth hand-drawn stroke)* |
+| `M` | Highlighter *(hold `⇧` for crisp straight line)* |
+| `K` | Laser pointer *(glowing trail that fades out automatically)* |
+| `A` / `L` | Arrow / Line *(hold `⇧` to snap 15°)* |
+| `R` / `O` | Rectangle / Ellipse *(hold `⌥` for translucent fill, `⇧` square/circle)* |
+| `T` | Text *(double-click canvas or text; `⌘Enter` / `Esc` to commit)* |
 | `E` | Eraser |
-| `1`–`4` | Ink colors: blue, black, red, highlighter yellow (also recolors selection) |
-| `[` / `]` | Stroke weight: Fine / Medium / Bold (also updates selection) |
-| `G` | Toggle Follow scroll (screen layer) |
-| `F` / `B` | Freeze screen to board / Switch between screen & board |
-| `H` / `Space`-drag | Pan on board; pinch or `⌘±` zoom; `⇧1` fit all, `⇧2` fit selection, `⇧0` 100% |
+| `1` – `4` | Ink colors: blue, black, red, highlighter yellow *(also recolors selection)* |
+| `[` / `]` | Stroke weight: Fine / Medium / Bold *(also updates selection)* |
+| `G` | Toggle **Follow Scroll** *(Apple Vision pixel tracking on screen layer)* |
+| `F` / `B` | **Freeze** screen onto board / toggle **Board** view |
+| `H` / `Space`-drag | Pan on board · pinch or `⌘±` zoom · `⇧1` fit all · `⇧2` fit selection · `⇧0` 100% |
 | `⌘S` / `⌘⇧C` | Save PNG to `~/Pictures/heycanvas` & copy / Copy PNG only |
-| `C` | Clear current layer (`⌘Z` to undo) |
-| `⌘Z` / `⌘⇧Z` | Undo / Redo (per layer) |
-| `⇧H` | Hide/show floating toolbar |
+| `⌘C` / `⌘V` / `⌘D` | Copy / Paste *(shapes, screenshots, Finder images, text)* / Duplicate |
+| `C` | Clear current layer *(`⌘Z` to undo)* |
+| `⌘Z` / `⌘⇧Z` | Undo / Redo *(200 steps per layer)* |
+| `⇧H` | Hide or show floating toolbar |
+
+</details>
 
 ---
 
-## Permissions & Privacy
+## Privacy & Permissions
 
-- **Screen Recording** is the only optional macOS permission. It is used solely on-device for **Freeze (`F`)**, **Export (`⌘S`)**, **Zoom Loupe (`⌃3`)**, and **Vision Follow Scroll (`G`)**. Drawing, laser pointer, cursor halo, spotlight, and wheel-fallback scrolling work without it.
-- Everything stays on your Mac. The infinite board is stored locally at `~/Library/Application Support/heycanvas/board.json`, exported PNGs go to `~/Pictures/heycanvas`, and logs go to `~/Library/Logs/heycanvas.log`.
+- **100% local.** No account, no cloud sync, no analytics.
+- **Screen Recording** is the only optional macOS permission — used strictly on-device for **Freeze (`F`)**, **Export (`⌘S`)**, **Zoom Loupe (`⌃3`)**, and **Vision Scroll-Lock (`G`)**. Drawing, laser pointer, cursor halo, spotlight, and wheel-fallback scroll tracking all work without it.
+- Data lives on your disk:
+  - Infinite board: `~/Library/Application Support/heycanvas/board.json`
+  - Exported PNGs: `~/Pictures/heycanvas/`
+  - Logs: `~/Library/Logs/heycanvas.log`
 
 ---
 
 ## Architecture
 
 ```text
-mac/     Swift shell    Multi-display click-through overlays (OverlayController.swift),
-                        native CoreAnimation presenter tools (PresenterController.swift),
-                        Apple Vision scroll tracking (ScrollTracker.swift), Carbon hotkeys
-web/     Drawing engine src/sketch/: scene.ts (immutable shapes, geometry, camera, undo),
-                        render.ts (rough.js SVG), export.ts (PNG), index.ts (tools & UI)
-shared/  Assets         Bundled handwriting fonts (Excalifont + Xiaolai, OFL-1.1)
-scripts/ Tooling        build.sh, package-dmg.sh, test.sh, setup-signing.sh
+mac/      Native Swift shell (macOS 14+)
+          ├── OverlayController.swift    Multi-display click-through WKWebView panels
+          ├── PresenterController.swift  CoreAnimation cursor halo, spotlight, zero-copy SCStream loupe
+          ├── ScrollTracker.swift        Apple Vision pixel-lock tracking + scroll-wheel fallback
+          └── HotKey.swift               Zero-permission Carbon global shortcuts
+web/      TypeScript drawing engine (~95% platform-agnostic)
+          └── src/sketch/                Immutable scene model, rough.js SVG renderer, PNG exporter
+shared/   Bundled handwriting fonts (Excalifont + Xiaolai, OFL-1.1)
+scripts/  build.sh, package-dmg.sh, test.sh
 ```
 
-### Development & Testing
-
 ```bash
-./scripts/test.sh        # scene model unit tests (bun test)
-bun run typecheck        # TypeScript check
-./scripts/build.sh --run # build, sign locally, and relaunch heycanvas.app
-./scripts/package-dmg.sh # package build/heycanvas.dmg for distribution
-```
-
-For hot-reloading the WebView UI inside the Mac app:
-
-```bash
-bun run dev:web
-HEYCANVAS_DEV_URL=http://localhost:5173 ./build/heycanvas.app/Contents/MacOS/heycanvas
+./scripts/test.sh        # scene geometry, history & clipboard tests
+bun run typecheck        # TypeScript strict check
+./scripts/build.sh --run # build, sign locally, and launch
+./scripts/package-dmg.sh # build drag-to-Applications DMG
 ```
 
 ---
 
 ## License
 
-Code is licensed under the [MIT License](LICENSE). Handwriting fonts (`Excalifont` and `Xiaolai`, originally from Excalidraw) in `shared/hand/` are licensed under [OFL-1.1](https://openfontlicense.org/).
+Code is licensed under the **[MIT License](LICENSE)**.
+Handwriting fonts (`Excalifont` and `Xiaolai`, originally from Excalidraw) in `shared/hand/` are licensed under **[OFL-1.1](https://openfontlicense.org/)**.

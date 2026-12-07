@@ -129,9 +129,6 @@
 .sketch-stroke.sketch-highlighter path {
   filter: none;
 }
-.sketch-layer.board .sketch-stroke.sketch-highlighter {
-  mix-blend-mode: multiply;
-}
 .sketch-laser path {
   fill: none;
   stroke-linecap: round;
