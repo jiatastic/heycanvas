@@ -10,7 +10,11 @@
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111111?style=for-the-badge)](https://github.com/jiatastic/heycanvas/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge)](LICENSE)
 
-*Draw over any app (**Double-tap `⌥`** or `⌥D`). Keep scrolling — your ink stays glued to the page (`G`).<br/>Freeze screens onto an infinite board (`F`). Present with a laser (`K`), cursor halo (`⌃1`), spotlight (`⌃2`), and live 60fps zoom loupe (`⌃3`).*
+*Draw over any app (**Double-tap `⌥`** or `⌥D`). Keep scrolling — your ink stays glued to the page (`G`) and auto-hides when you switch apps or browser tabs.<br/>Freeze screens onto an infinite board (`F`). Present with a laser (`K`), cursor halo (`⌃1`), spotlight (`⌃2`), and live 60fps zoom loupe (`⌃3`).*
+
+```bash
+brew install --cask --no-quarantine jiatastic/tap/heycanvas
+```
 
 <br/>
 
@@ -69,7 +73,8 @@ flowchart LR
 | Price | **Free & Open Source (MIT)** | $14.99 | Built-in |
 | Draw over any app & full-screen Space | ✅ | ✅ | ❌ |
 | Keep clicking & typing while ink stays (`Esc` + hold `⌥`) | ✅ | ✅ | ❌ |
-| **Annotations follow scrolling pages & dragged windows (`G`)** | ✅ *(Apple Vision)* | ❌ | ❌ |
+| **Annotations follow scrolling pages & dragged windows (`G`)** | ✅ *(60fps Apple Vision)* | ❌ | ❌ |
+| **Auto-hide & restore drawings per app / window / browser tab** | ✅ | ❌ | ❌ |
 | **Freeze screens onto a persistent infinite board (`F`)** | ✅ | ❌ *(single blank board)* | ❌ |
 | **Editable vector shapes** (select, resize, recolor, paste, 200× undo) | ✅ | Limited | ❌ |
 | Auto-fading Laser (`K`), Highlighter (`M`), `⌥` Translucent Fill | ✅ | ✅ | ❌ |
@@ -90,7 +95,15 @@ flowchart LR
 
 ## Install
 
-### Download (macOS 14+ · Apple Silicon)
+### Homebrew *(recommended — macOS 14+ · Apple Silicon)*
+
+```bash
+brew install --cask --no-quarantine jiatastic/tap/heycanvas
+```
+
+> `--no-quarantine` skips the Gatekeeper prompt for ad-hoc open-source builds. Upgrade anytime with `brew upgrade --cask --no-quarantine heycanvas`.
+
+### Direct Download
 
 1. Download **`heycanvas.dmg`** from [**GitHub Releases**](https://github.com/jiatastic/heycanvas/releases/latest).
 2. Drag **`heycanvas.app`** into **`Applications`**.
@@ -98,7 +111,7 @@ flowchart LR
    ```bash
    xattr -cr /Applications/heycanvas.app
    ```
-4. Launch **heycanvas** and look for the **✎** icon in your menu bar.
+4. Launch **heycanvas**, look for the **✎** icon in your menu bar, and **Double-tap `⌥`** (or press `⌥D`) anywhere to start drawing.
 
 ### Build from Source
 
