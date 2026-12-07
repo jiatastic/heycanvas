@@ -1,9 +1,6 @@
 import AppKit
 
-// Writing to the core's stdin after it died must not kill the app.
-signal(SIGPIPE, SIG_IGN)
-
-// `pkill` / logout: quit properly so the core and its Claude Code children get shut down.
+// `pkill` / logout: quit properly.
 signal(SIGTERM, SIG_IGN)
 let terminationSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 terminationSource.setEventHandler { NSApp.terminate(nil) }

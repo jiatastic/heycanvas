@@ -1,103 +1,35 @@
-/* heycanvas — see DESIGN.md before changing anything here.
-   A friend with a marker: everything Claude puts on the screen is hand-drawn ink (one marker blue,
-   a highlighter yellow, a green check). Everything you read is a small "notes" window: a warm title bar
-   with traffic lights, a white page, big grey Inter text, the words that matter in black on highlighter
-   yellow; handwriting only for the signature (the look studied from heyclicky's notes card). */
+/* heycanvas — the drawing on your screen (sketch/). Ink is hand-drawn (rough.js, the hand font); the chrome you
+   touch (the toolbar, the zoom chip) is a small light "notes" window: white page, hairline frame, one soft shadow. */
 
 :root {
-  /* Safe area, set by the shell when a lesson opens: menu bar / notch and Dock. */
-  --safe-top: 0px;
-  --safe-bottom: 0px;
-  --safe-left: 0px;
-  --safe-right: 0px;
+  /* the hand is read from the root by the text tool (measuring), so it lives here */
+  --hand: "Canvas Hand", "PingFang SC", cursive;
+}
 
-  /* Ink on the screen: deep on light screens, light on dark ones (chosen per mark from the pixels under it) */
-  --ink-on-light: #1971c2;
-  --ink-on-dark: #74c0fc;
-  --halo-on-light: rgb(255 255 255 / 0.92);
-  --halo-on-dark: rgb(10 12 20 / 0.55);
-  --ok-on-light: #2f9e44;
-  --ok-on-dark: #69db7c;
-  --pen: #1971c2; /* the pointer, the approval target */
-
-  /* Windows (the panel, the approval bubble, the recorder): a notes window */
+/* Tokens are scoped to the layer, so a page that hosts the drawing (the website) keeps its own. */
+.sketch-layer {
+  color-scheme: light;
+  /* The chrome (toolbar, zoom chip): a small light window on any screen */
   --win: #ffffff;
-  --win-bar: linear-gradient(#f2edd6, #e4ddc0);
-  --win-bar-line: rgb(0 0 0 / 0.1);
-  --win-edge: #1f1f1f;
-  --win-title: #8a8a86;
-  --win-shadow: 0 0 0 1.5px var(--win-edge), 0 22px 44px -16px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.08);
-  --text: #7c7c7c; /* most words: big and soft grey */
-  --strong: #111111; /* the words that matter */
-  --mark: #fff3a8; /* highlighter behind them */
-  --hush: rgb(0 0 0 / 0.045); /* quiet fills */
-  --hush-2: rgb(0 0 0 / 0.08); /* hairlines */
+  --frame-edge: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.16));
+  --win-shadow: 0 10px 24px rgb(0 0 0 / 0.14), 0 1px 3px rgb(0 0 0 / 0.1);
+  --strong: #000000;
+  --mark: rgb(254 234 61 / 0.35); /* highlighter behind the active tool */
+  --hush: rgb(0 0 0 / 0.045); /* quiet hover */
   --rule: rgb(0 0 0 / 0.08);
-  --ink-btn: #141414; /* the main button */
-  --ink-btn-text: #ffffff;
-  --danger: #e03131;
-
-  /* A few secondary details (links, hovers, the scrollbar, fine marks) */
-  --fg: #1b1b1f;
   --fg-2: #55555f;
   --fg-3: #8b8b95;
-  --surface-2: #f4f4f6;
-  --surface-3: #ebebef;
-  --divider: rgb(0 0 0 / 0.07);
-  --accent: #1971c2;
-  --accent-text: #1971c2;
+  --accent: #1971c2; /* selection */
+  --danger: #e03131;
 
   /* Motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* Type: Inter for everything you read; the hand for the signature and what Claude writes on the screen */
+  /* Type: Inter for the chrome; the hand for what you write on the canvas */
   --font: "Inter Variable", "PingFang SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --hand: "Canvas Hand", "PingFang SC", cursive;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --win: #1d1d1f;
-    --win-bar: linear-gradient(#3a372b, #2f2c22);
-    --win-bar-line: rgb(255 255 255 / 0.06);
-    --win-edge: #000000;
-    --win-title: #a39f8d;
-    --win-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 0 2px #000, 0 24px 48px -16px rgb(0 0 0 / 0.7);
-    --text: #a1a1a6;
-    --strong: #f5f5f7;
-    --mark: rgb(255 228 92 / 0.3);
-    --hush: rgb(255 255 255 / 0.05);
-    --hush-2: rgb(255 255 255 / 0.09);
-    --rule: rgb(255 255 255 / 0.08);
-    --ink-btn: #f5f5f7;
-    --ink-btn-text: #111111;
-    --danger: #ff8787;
-
-    --fg: #ececf1;
-    --fg-2: #b4b4be;
-    --fg-3: #80808b;
-    --surface-2: #2c2c33;
-    --surface-3: #35353d;
-    --divider: rgb(255 255 255 / 0.07);
-    --accent-text: #74c0fc;
-  }
-}
-
-html,
-body,
-#root {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-  background: transparent;
   font-family: var(--font);
-  -webkit-font-smoothing: antialiased;
-  -webkit-user-select: none;
-  user-select: none;
 }
-button {
+:where(.sketch-layer) button {
   font: inherit;
   color: inherit;
   border: none;
@@ -106,1038 +38,442 @@ button {
   cursor: pointer;
 }
 
-/* ---------- Claude's whiteboard (sketch tool) ---------- */
+/* ---------- Drawing on the screen yourself (⌃⌥D, sketch/): a small tldraw on your screen, plus a board ---------- */
 
-.board-layer {
+.sketch-layer {
   position: fixed;
   inset: 0;
-  pointer-events: none;
-  z-index: 997;
+  z-index: 2000; /* above everything: while drawing, the whole screen is paper */
+  display: none;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.board-svg {
+.sketch-layer.on {
+  display: block;
+}
+/* "Use the screen": the drawings stay, everything but the toolbar lets the mouse through (the shell does the same) */
+.sketch-layer.pass {
+  pointer-events: none;
+  cursor: auto;
+}
+.sketch-layer.pass .sketch-bar {
+  pointer-events: auto;
+}
+.sketch-layer.pass .sketch-dot {
+  display: none;
+}
+/* ⌥ held while using the screen: the overlay has the mouse again, the current tool draws over your apps */
+.sketch-layer.pass.hold {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.sketch-layer.pass.hold[data-tool="pen"],
+.sketch-layer.pass.hold[data-tool="highlighter"],
+.sketch-layer.pass.hold[data-tool="laser"],
+.sketch-layer.pass.hold[data-tool="eraser"] {
+  cursor: none;
+}
+.sketch-layer.pass.hold .sketch-dot {
+  display: inline;
+}
+.sketch-passhint {
+  display: none;
+  padding: 0 8px 0 2px;
+  font: 500 12px/1 var(--font);
+  color: rgb(0 0 0 / 0.45);
+  white-space: nowrap;
+}
+.sketch-passhint b {
+  font-weight: 600;
+  color: var(--strong);
+}
+.sketch-layer.pass .sketch-passhint {
+  display: block;
+}
+.sketch-layer[data-tool="text"] {
+  cursor: text;
+}
+.sketch-layer[data-tool="select"] {
+  cursor: default;
+}
+.sketch-layer.board[data-tool="hand"] {
+  cursor: grab;
+}
+.sketch-layer[data-tool="eraser"],
+.sketch-layer[data-tool="pen"],
+.sketch-layer[data-tool="highlighter"],
+.sketch-layer[data-tool="laser"] {
+  cursor: none; /* the dot is the cursor */
+}
+.sketch-svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
+  pointer-events: none;
 }
-.board-svg path {
-  /* lifts strokes off busy screens without looking like a sticker */
-  filter: drop-shadow(0 0 1.2px rgb(0 0 0 / 0.35));
-}
-.board-highlight path {
-  filter: none;
-}
-.board-text {
-  font-family: var(--hand);
-  pointer-events: auto;
-  cursor: grab;
-  paint-order: stroke;
-  stroke-width: 5px;
+.sketch-stroke path {
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
-.board-text.on-dark {
-  stroke: rgb(0 0 0 / 0.6);
+.sketch-stroke path[fill="none"] {
+  /* a light halo and a soft shadow, so the ink reads on light and dark screens */
+  filter: drop-shadow(0 0 1.2px rgb(255 255 255 / 0.7)) drop-shadow(0 0.5px 1px rgb(0 0 0 / 0.35));
 }
-.board-text.on-light {
-  stroke: rgb(255 255 255 / 0.9);
+.sketch-stroke.sketch-highlighter {
+  opacity: 0.36;
 }
-.board-group.dragging .board-text {
-  cursor: grabbing;
+.sketch-stroke.sketch-highlighter path {
+  filter: none;
 }
-
-/* ---------- Claude's pointer (DESIGN.md "Claude's pointer") ---------- */
-
-.guide-layer {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 998;
+.sketch-layer.board .sketch-stroke.sketch-highlighter {
+  mix-blend-mode: multiply;
 }
-.guide-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-/* ink: the loop / underline, the arrow, the check. A halo underneath keeps it readable on anything. */
-.guide-svg path {
+.sketch-laser path {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.guide-mark .ink {
-  stroke-width: 2.8;
-}
-.guide-arrow .ink {
-  stroke-width: 2.2;
-}
-.guide-tick .ink {
-  stroke-width: 3.6;
-}
-.guide-svg .halo {
-  stroke-width: 7;
-}
-.guide-arrow .halo {
-  stroke-width: 6;
-}
-.guide-tick .halo {
-  stroke-width: 8.5;
-}
-.on-light > .ink {
-  stroke: var(--ink-on-light);
-}
-.on-dark > .ink {
-  stroke: var(--ink-on-dark);
-}
-.on-light > .halo {
-  stroke: var(--halo-on-light);
-}
-.on-dark > .halo {
-  stroke: var(--halo-on-dark);
-}
-.guide-tick.on-light > .ink {
-  stroke: var(--ok-on-light);
-}
-.guide-tick.on-dark > .ink {
-  stroke: var(--ok-on-dark);
-}
-
-/* the note: handwriting right next to the mark, written in; draggable */
-.guide-note {
-  position: absolute;
-  box-sizing: border-box;
-  padding: 0 3px;
-  font: 400 22px/1.2 var(--hand);
-  white-space: nowrap;
-  pointer-events: auto;
-  cursor: grab;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-.guide-note.in {
-  opacity: 1;
-}
-.guide-note.on-light {
-  color: var(--ink-on-light);
-  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff, 0 0 8px rgb(255 255 255 / 0.9);
-}
-.guide-note.on-dark {
-  color: var(--ink-on-dark);
-  /* a dark halo eats thin strokes: keep it soft and wide */
-  text-shadow: 0 0 6px rgb(10 12 20 / 0.55), 0 0 12px rgb(10 12 20 / 0.4);
-}
-.guide-note.dragging {
-  cursor: grabbing;
-}
-
-/* the pointer: Claude's cursor and its pen. A marker-blue triangle with a white edge, like a real cursor. */
-.guide-pointer {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 20px;
-  height: 20px;
-  transform-origin: 10px 10px;
-  opacity: 0;
-  transition: opacity 180ms ease;
-  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.4)) drop-shadow(0 0 5px rgb(25 113 194 / 0.45));
-}
-.guide-pointer.on {
-  opacity: 1;
-}
-.guide-pointer.flying {
-  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.4)) drop-shadow(0 0 10px rgb(51 128 255 / 0.85));
-}
-.guide-pointer svg {
-  display: block;
-}
-.guide-pointer path {
-  fill: var(--pen);
-  stroke: #fff;
-  stroke-width: 2.4;
-  stroke-linejoin: round;
+.sketch-text {
+  font-family: var(--hand);
   paint-order: stroke;
+  stroke: rgb(255 255 255 / 0.9);
+  stroke-width: 5px;
+  stroke-linejoin: round;
 }
-
-/* ---------- Claude wants to act: target + approval bubble ---------- */
-
-.act-target {
-  position: fixed;
-  z-index: 1003;
-  width: 30px;
-  height: 30px;
-  margin: -15px 0 0 -15px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  pointer-events: none;
-  border: 2.5px solid var(--pen);
-  background: rgb(25 113 194 / 0.12);
-  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85);
-  animation: target-in 260ms var(--spring), ring-breathe 1.6s ease-in-out 260ms infinite;
-}
-.act-target::after {
-  content: "";
+.sketch-edit {
   position: absolute;
-  inset: 9px;
-  border-radius: 50%;
-  background: var(--pen);
-}
-@keyframes ring-breathe {
-  50% {
-    opacity: 0.6;
-  }
-}
-@keyframes target-in {
-  from {
-    opacity: 0;
-    scale: 0.6;
-  }
-}
-.act-ask {
-  position: fixed;
-  z-index: 1004;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  box-sizing: border-box;
-  transform-origin: left top;
-  animation: pop-in 220ms var(--ease-out);
-  height: 44px;
-  padding: 0 6px 0 14px;
-  border-radius: 12px;
-  font: 500 13.5px/1 var(--font);
-  color: var(--strong);
-  background: var(--win);
-  box-shadow: var(--win-shadow);
-}
-.act-label {
-  margin-right: 8px;
-  white-space: nowrap;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* buttons: ink-filled for the main one, a hairline for the rest */
-.act-ask button,
-.actions button {
-  height: 34px;
-  padding: 0 16px;
-  border-radius: 9px;
-  font: 500 13.5px/1 var(--font);
-  color: var(--strong);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--hush-2);
-  transition: transform 120ms var(--ease-out), background-color 150ms ease, box-shadow 200ms ease;
-}
-.act-ask button {
-  display: inline-flex;
-  align-items: center;
-  height: 30px;
-  padding: 0 12px;
-  transition: transform 120ms var(--ease-out), background-color 150ms ease, color 150ms ease;
-}
-.act-ask button:active {
-  transform: scale(0.96);
-}
-.act-yes,
-.actions .primary,
-.actions .soft {
-  color: var(--ink-btn-text);
-  background: var(--ink-btn);
-  box-shadow: none;
-}
-.act-yes:hover,
-.actions .primary:hover,
-.actions .soft:hover {
-  background: color-mix(in srgb, var(--ink-btn) 82%, var(--win));
-}
-.act-all:hover,
-.actions .quiet:hover {
-  background: var(--hush);
-}
-.act-no {
-  width: 30px;
+  min-width: 4px;
   padding: 0;
-  justify-content: center;
-}
-.act-ask .act-no {
-  padding: 0;
-  color: var(--text);
-  box-shadow: none;
-}
-
-/* ---------- lesson panel (DESIGN.md "Lesson panel") ---------- */
-
-.panel {
-  position: fixed;
-  z-index: 1000;
-  top: calc(var(--safe-top) + 12px);
-  right: calc(var(--safe-right) + 16px);
-  max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 24px);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  cursor: default;
-  transform-origin: right top;
-  animation: pop-in 240ms var(--ease-out);
-  width: 340px;
-  border-radius: 12px;
-  color: var(--text);
-  background: var(--win);
-  box-shadow: var(--win-shadow);
-}
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.96);
-  }
-}
-.panel.dragging {
-  box-shadow: var(--win-shadow), 0 30px 60px -20px rgb(0 0 0 / 0.35);
-}
-
-.panel-head {
-  display: flex;
-  align-items: center;
-  cursor: grab;
-  position: relative;
-  height: 34px;
-  padding: 0 12px;
-  gap: 10px;
-  background: var(--win-bar);
-  border-bottom: 1px solid var(--win-bar-line);
-  font: 500 12px/1 var(--font);
-  color: var(--win-title);
-}
-.panel.dragging .panel-head {
-  cursor: grabbing;
-}
-/* the title bar: traffic lights (red closes, yellow folds), the signature in the middle, where it's from */
-.panel.folded .panel-head {
-  border-bottom: none;
-}
-.lights {
-  display: flex;
-  gap: 7px;
-  flex: none;
-}
-.light {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: transparent;
-  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.18);
-  transition: color 120ms ease;
-}
-.light.red {
-  background: #ff5f57;
-}
-.light.yellow {
-  background: #febc2e;
-}
-.light.green {
-  background: #28c840;
-}
-.light svg {
-  width: 7px;
-  height: 7px;
-}
-.lights:hover .light {
-  color: rgb(0 0 0 / 0.55);
-}
-/* the signature: heycanvas in the hand, centred like a window title */
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  letter-spacing: -0.01em;
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  font: 400 17px/1 var(--hand);
-  color: var(--strong);
-  pointer-events: none;
-}
-.panel-src {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  text-align: right;
-  font-weight: 400;
-}
-.panel-title {
-  text-wrap: balance;
-  padding: 16px 18px 10px;
-  font: 600 19px/1.35 var(--font);
-  letter-spacing: -0.015em;
-  color: var(--strong);
-}
-
-/* consent: what this is, where it's from, what heycanvas will do */
-.consent {
-  padding: 0 18px 18px;
-}
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
-  margin-bottom: 14px;
-}
-.meta span {
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  height: auto;
-  padding: 0;
-  font: 400 13px/1.5 var(--font);
-  color: var(--text);
-  background: none;
-}
-.plan {
-  list-style: none;
-  counter-reset: plan;
-  max-height: min(240px, 30vh);
-  overflow-y: auto;
-  margin: 0 0 12px;
-  border-radius: 10px;
-  padding: 0;
-  margin-bottom: 14px;
-  font: 400 14.5px/1.55 var(--font);
-  color: var(--text);
-  background: none;
-}
-.plan li {
-  counter-increment: plan;
-  display: flex;
-  gap: 8px;
-}
-.plan li::before {
-  content: counter(plan);
-  flex: none;
-  width: 14px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  opacity: 0.7;
-}
-.plan li + li {
-  margin-top: 4px;
-}
-.fine {
-  margin: 0 0 12px;
-  text-wrap: pretty;
-  font: 400 13.5px/1.6 var(--font);
-  color: var(--text);
-}
-
-/* 全部允许 */
-.allow {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  cursor: pointer;
-  transition: background-color 150ms ease;
-  background: var(--hush);
-  border-radius: 10px;
-}
-.allow:hover {
-  background: var(--hush-2);
-}
-.allow input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.allow b {
-  display: block;
-  font: 500 13px/18px var(--font);
-  color: var(--strong);
-  font-size: 14px;
-}
-.allow small {
-  display: block;
-  margin-top: 2px;
-  font: 400 11.5px/1.5 var(--font);
-  color: var(--text);
-  font-size: 12.5px;
-}
-.switch {
-  flex: none;
-  position: relative;
-  width: 30px;
-  height: 18px;
-  border-radius: 999px;
-  transition: background-color 180ms ease;
-  background: var(--hush-2);
-}
-.switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
-  transition: transform 220ms var(--ease-out);
-}
-.allow input:checked + .switch {
-  background: var(--strong);
-}
-.allow input:checked + .switch::after {
-  transform: translateX(12px);
-  background: var(--win);
-}
-.allow input:focus-visible + .switch {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-  padding: 2px 18px 16px;
-}
-.consent .actions {
-  padding: 0;
-}
-.actions button:active {
-  transform: scale(0.97);
-}
-.actions .primary,
-.actions .soft {
-  flex: 1;
-}
-
-/* progress */
-.progress {
-  height: 3px;
-  margin: 0 16px 8px;
-  border-radius: 2px;
-  background: var(--surface-3);
-  overflow: hidden;
-  display: none;
-}
-.progress i {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
-  transition: width 400ms var(--ease-in-out);
-}
-.steps {
-  list-style: none;
   margin: 0;
-  max-height: 176px;
-  overflow-y: auto;
-  /* a long list fades out at the bottom rather than cutting a line in half */
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
-  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
-  padding: 0 10px 10px;
-}
-.steps li {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  border-radius: 8px;
-  transition: color 160ms ease, background-color 160ms ease;
-  font: 400 14px/20px var(--font);
-  color: var(--text);
-  padding: 5px 8px;
-}
-.steps .dot {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-variant-numeric: tabular-nums;
-  transition: background-color 160ms ease, color 160ms ease;
-  font: 500 10.5px/1 var(--font);
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--hush-2);
-}
-.steps .doing {
-  color: var(--strong);
-  font-weight: 400;
-  background: none;
-}
-.steps .doing .dot {
-  color: var(--ink-btn-text);
-  background: var(--strong);
-  box-shadow: none;
-}
-.steps .done .dot {
-  background: none;
-  box-shadow: none;
-}
-.steps .skipped .t {
-  text-decoration: line-through;
-  text-decoration-color: var(--fg-3);
-}
-
-/* what to do now */
-.say {
-  overflow-y: auto;
-  min-height: 22px;
+  font-family: var(--hand);
+  white-space: pre;
+  outline: none;
+  caret-color: currentColor;
+  cursor: text;
   -webkit-user-select: text;
   user-select: text;
-  padding: 14px 18px;
-  font: 400 15.5px/1.6 var(--font);
-  color: var(--text);
-  border-top: 1px solid var(--rule);
+  /* the same white halo the finished text gets */
+  -webkit-text-stroke: 0;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff;
 }
-.say:empty {
+/* The board: warm paper with a dot grid that pans and zooms with the camera (sketch/index.ts sets size and position) */
+.sketch-paper {
+  position: absolute;
+  inset: 0;
   display: none;
+  background-color: #fbfaf7;
+  background-image: radial-gradient(circle, rgb(0 0 0 / 0.13) 1px, transparent 1.3px);
 }
-.asked {
-  margin-bottom: 6px;
-  font: 500 12px/1.5 var(--font);
-  color: var(--text);
-  opacity: 0.8;
+.sketch-layer.board .sketch-paper {
+  display: block;
+  animation: sketch-paper-in 200ms var(--ease-out);
 }
-
-.trusted {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 16px 10px;
-  font: 500 11.5px/1 var(--font);
-  color: var(--strong);
-}
-.trusted-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #28c840;
-}
-.trusted .link {
-  margin-left: auto;
-  color: var(--fg-3);
-}
-
-/* question row */
-.row {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  padding: 6px 6px 6px 12px;
-  transition: box-shadow 150ms ease;
-  margin: 0 12px 12px;
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--hush-2);
-  border-radius: 10px;
-}
-.row:focus-within {
-  box-shadow: inset 0 0 0 1px var(--strong);
-}
-.row textarea {
-  flex: 1;
-  min-width: 0;
-  resize: none;
-  border: none;
-  outline: none;
-  background: transparent;
-  font: 400 13px/20px var(--font);
-  max-height: 100px;
-  field-sizing: content;
-  padding: 2px 0;
-  cursor: text;
-  color: var(--strong);
-  font-family: var(--font);
-}
-.row textarea::placeholder {
-  color: var(--fg-3);
-}
-.send {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  transition: transform 120ms var(--ease-out), opacity 150ms ease;
-  color: var(--ink-btn-text);
-  background: var(--ink-btn);
-}
-.send:disabled {
-  opacity: 0;
-  cursor: default;
-}
-.send:active {
-  transform: scale(0.96);
-}
-
-.thinking {
-  font-weight: 500;
-  color: transparent;
-  background: linear-gradient(90deg, var(--fg-3) 0%, var(--fg) 50%, var(--fg-3) 100%) 0 0 / 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: shimmer 1.4s linear infinite;
-  width: fit-content;
-}
-@keyframes shimmer {
+@keyframes sketch-paper-in {
   from {
-    background-position: 100% 0;
+    opacity: 0;
+  }
+}
+/* on paper the ink needs no halo */
+.sketch-layer.board .sketch-stroke path {
+  filter: none;
+}
+.sketch-layer.board .sketch-text {
+  stroke: none;
+}
+.sketch-layer.board .sketch-edit {
+  text-shadow: none;
+}
+.sketch-image {
+  filter: drop-shadow(0 10px 28px rgb(0 0 0 / 0.16)) drop-shadow(0 1px 3px rgb(0 0 0 / 0.14));
+}
+/* Selection: one blue box, white square handles, a faint box per shape when there are several */
+.sketch-ui .sel {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.sketch-ui .ghost {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+.sketch-ui .handle {
+  fill: #fff;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.sketch-ui .marquee {
+  fill: rgb(25 113 194 / 0.07);
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+/* F: a soft flash, the screen has been taken */
+.sketch-layer.shutter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  pointer-events: none;
+  animation: sketch-shutter 320ms var(--ease-out) forwards;
+}
+@keyframes sketch-shutter {
+  from {
+    opacity: 0.55;
   }
   to {
-    background-position: -100% 0;
-  }
-}
-.thinking.activity {
-  margin-top: 6px;
-  font-size: 12.5px;
-}
-.err {
-  color: var(--danger);
-}
-.link {
-  margin-left: 4px;
-  color: var(--accent-text);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent-text) 40%, transparent);
-  text-underline-offset: 2px;
-}
-
-/* markdown */
-.md > :first-child {
-  margin-top: 0;
-}
-.md > :last-child {
-  margin-bottom: 0;
-}
-.md p {
-  margin: 0 0 8px;
-}
-.md ul,
-.md ol {
-  margin: 0 0 8px;
-  padding-left: 18px;
-}
-.md li + li {
-  margin-top: 4px;
-}
-.md strong {
-  font-weight: 400;
-  color: var(--strong);
-  background: var(--mark);
-  padding: 1px 3px;
-  border-radius: 2px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-.md h1,
-.md h2,
-.md h3,
-.md h4 {
-  margin: 12px 0 4px;
-  font: 600 13.5px/1.5 var(--font);
-}
-.md code {
-  font: 400 12px/1.5 var(--mono);
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--hush);
-  color: var(--strong);
-}
-.md pre {
-  margin: 0 0 8px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--surface-2);
-  overflow-x: auto;
-}
-.md pre code {
-  padding: 0;
-  background: none;
-  line-height: 1.55;
-}
-.md a {
-  color: var(--accent-text);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent-text) 40%, transparent);
-  text-underline-offset: 2px;
-}
-.md hr {
-  border: none;
-  border-top: 1px solid var(--divider);
-  margin: 12px 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .act-target {
-    animation: none;
-  }
-  .panel,
-  .act-ask {
-    animation: fade-in 140ms ease;
-  }
-  .progress i {
-    transition: none;
-  }
-  .thinking {
-    animation: none;
-    color: var(--fg-2);
-    background: none;
-  }
-  .send:active,
-  .actions button:active,
-  .act-ask button:active {
-    transform: none;
-  }
-}
-@keyframes fade-in {
-  from {
     opacity: 0;
   }
 }
-
-.meta span + span::before {
-  content: "·";
-  margin: 0 7px;
-}
-
-/* the plan while running: the current step is highlighted like a marked sentence */
-.steps .doing .t {
-  background: var(--mark);
-  padding: 1px 3px;
-  margin: -1px -3px;
-  border-radius: 2px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-/* ---------- recording a tutorial (DESIGN.md "Recording") ---------- */
-
-/* while recording: a little window tab at the top of the screen */
-.rec-bar {
-  position: fixed;
-  z-index: 1005;
-  top: calc(var(--safe-top) + 10px);
+.sketch-hint {
+  position: absolute;
   left: 50%;
-  translate: -50% 0;
-  display: flex;
+  top: 50%;
+  display: none;
+  transform: translate(-50%, -50%);
+  font: 400 14px/1.7 var(--font);
+  color: var(--fg-3);
+  text-align: center;
+  pointer-events: none;
+}
+.sketch-hint b {
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.sketch-layer.board .sketch-hint.show {
+  display: block;
+}
+.sketch-zoom {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: none;
+  min-width: 52px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0.5px solid transparent;
+  border-radius: 9px;
+  background: linear-gradient(var(--win), var(--win)) padding-box, var(--frame-edge) border-box;
+  box-shadow: var(--win-shadow);
+  font: 500 12px/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: rgb(0 0 0 / 0.62);
+  cursor: default;
+  transition: transform 120ms var(--ease-out);
+}
+.sketch-zoom:active {
+  transform: scale(0.96);
+}
+.sketch-layer.board .sketch-zoom {
+  display: block;
+}
+.sketch-layer.pass .sketch-zoom {
+  display: none;
+}
+.sketch-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  height: 42px;
-  padding: 0 6px 0 14px;
-  font: 400 13.5px/1 var(--font);
-  color: var(--text);
-  background: var(--win);
-  border-radius: 12px;
-  box-shadow: var(--win-shadow);
-  animation: pop-in 220ms var(--ease-out);
-  white-space: nowrap;
+  max-width: min(480px, calc(100vw - 32px));
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: rgb(20 20 22 / 0.88);
+  color: #fff;
+  font: 500 13px/1.4 var(--font);
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  pointer-events: none;
 }
-.rec-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #ff5f57;
-  animation: rec-pulse 1.4s ease-in-out infinite;
+.sketch-toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
-@keyframes rec-pulse {
-  50% {
-    opacity: 0.35;
-  }
+.sketch-toast.show.actionable {
+  pointer-events: auto;
 }
-.rec-what {
-  font-weight: 600;
-  color: var(--strong);
+.sketch-toast button {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+  font: 600 12px/1.2 var(--font);
+  transition: background-color 120ms ease, transform 120ms var(--ease-out);
 }
-.rec-count {
-  margin-right: 6px;
+.sketch-toast button:hover {
+  background: rgb(255 255 255 / 0.26);
 }
-.rec-btn {
-  height: 30px;
-  padding: 0 13px;
-  border-radius: 8px;
-  font: 500 13px/1 var(--font);
-  color: var(--strong);
-  box-shadow: inset 0 0 0 1px var(--hush-2);
-  transition: transform 120ms var(--ease-out), background-color 150ms ease;
+.sketch-toast button:active {
+  transform: scale(0.95);
 }
-.rec-btn.primary {
-  color: var(--ink-btn-text);
-  background: var(--ink-btn);
-  box-shadow: none;
+.sketch-dot {
+  pointer-events: none;
+  stroke: #fff;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0.5px 1.5px rgb(0 0 0 / 0.45));
 }
-.rec-btn:not(.primary):hover {
-  background: var(--hush);
+.sketch-layer[data-tool="eraser"] .sketch-dot {
+  stroke: rgb(0 0 0 / 0.55);
+  stroke-width: 1.2;
 }
-.rec-btn:active {
-  transform: scale(0.97);
+.sketch-layer[data-tool="highlighter"] .sketch-dot {
+  stroke: rgb(0 0 0 / 0.25);
+  stroke-width: 1;
+  fill-opacity: 0.42;
+  filter: none;
+}
+.sketch-layer[data-tool="laser"] .sketch-dot {
+  stroke: #fff;
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 5px currentColor);
 }
 
-/* after recording: the review, a notes window */
-.rec-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1006;
-  display: grid;
-  place-items: center;
-  padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px);
-  background: rgb(0 0 0 / 0.25);
-  animation: fade-in 160ms ease;
-}
-.rec-sheet {
-  display: flex;
-  flex-direction: column;
-  width: min(760px, 100%);
-  max-height: 100%;
-  overflow: hidden;
-  color: var(--text);
-  background: var(--win);
-  border-radius: 12px;
-  box-shadow: var(--win-shadow);
-  font-family: var(--font);
-  -webkit-user-select: text;
-  user-select: text;
-  animation: pop-in 240ms var(--ease-out);
-}
-.rec-sheet .panel-head {
+/* The toolbar: one small window at the top, like Excalidraw's, in heycanvas paper */
+.sketch-bar {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--sketch-top, 28px) + 12px);
   display: flex;
   align-items: center;
-  flex: none;
+  gap: 2px;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  border: 0.5px solid transparent;
+  border-radius: 12px;
+  background: linear-gradient(var(--win), var(--win)) padding-box, var(--frame-edge) border-box;
+  box-shadow: var(--win-shadow);
   cursor: default;
+  overflow-x: auto;
+  scrollbar-width: none;
+  transform: translateX(-50%);
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translate(-50%, -4px) scale(0.97);
+  }
 }
-.rec-scroll {
-  overflow-y: auto;
-  padding: 18px 26px 8px;
+.sketch-bar::-webkit-scrollbar {
+  display: none;
 }
-.rec-sheet input,
-.rec-sheet textarea {
-  width: 100%;
-  box-sizing: border-box;
-  border: none;
+.sketch-bar > * {
+  flex-shrink: 0;
+}
+.sketch-layer.bare .sketch-bar,
+.sketch-layer.inactive .sketch-bar,
+.sketch-layer.inactive .sketch-zoom {
+  opacity: 0;
+  transform: translate(-50%, -6px) scale(0.97);
+  pointer-events: none;
+}
+.sketch-layer.inactive .sketch-dot {
+  display: none;
+}
+.sketch-bar button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: rgb(0 0 0 / 0.62);
+  cursor: default;
+  transition: background-color 120ms ease, transform 120ms var(--ease-out);
+}
+.sketch-bar button:focus-visible {
   outline: none;
-  resize: none;
-  background: transparent;
-  font-family: var(--font);
-  field-sizing: content;
-  cursor: text;
-  border-radius: 3px;
 }
-.rec-title {
-  font: 600 24px/1.3 var(--font) !important;
-  letter-spacing: -0.02em;
-  color: var(--strong);
-  padding: 2px 0;
+@media (hover: hover) and (pointer: fine) {
+  .sketch-bar button:hover {
+    background: var(--hush);
+  }
+  .sketch-bar .sketch-done:hover {
+    background: rgb(224 49 49 / 0.1);
+    color: var(--danger);
+  }
 }
-.rec-goal {
-  margin: 6px 0 14px;
-  font: 400 16px/1.55 var(--font) !important;
-  color: var(--text);
+.sketch-bar button:active {
+  transform: scale(0.95);
 }
-.rec-sheet input:focus,
-.rec-sheet textarea:focus {
+.sketch-bar button.active {
   background: var(--mark);
   color: var(--strong);
 }
-.rec-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.sketch-bar button i {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  font: 600 8.5px/1 var(--font);
+  font-style: normal;
+  color: rgb(0 0 0 / 0.35);
 }
-.rec-steps li {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px 0;
-  border-top: 1px solid var(--rule);
+.sketch-bar .swatch {
+  width: 28px;
 }
-.rec-n {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  margin-top: 2px;
-  display: grid;
-  place-items: center;
-  font: 600 12px/1 var(--font);
-  color: var(--ink-btn-text);
-  background: var(--strong);
+.sketch-bar .swatch span {
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+  transition: transform 120ms var(--ease-out);
 }
-.rec-body {
-  flex: 1;
-  min-width: 0;
+.sketch-bar .swatch.active {
+  background: none;
 }
-.rec-body textarea {
-  font: 400 17px/1.5 var(--font);
-  color: var(--strong);
-  padding: 1px 4px;
-  margin: 0 -4px 10px;
+.sketch-bar .swatch.active span {
+  color: rgb(0 0 0 / 0.55);
+  transform: scale(1.1);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px currentColor;
 }
-.rec-body img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 8px;
-  box-shadow: 0 0 0 1px var(--hush-2), 0 10px 24px -14px rgb(0 0 0 / 0.4);
+.sketch-bar .weight-btn {
+  width: 34px;
 }
-.rec-img-wait {
-  height: 120px;
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  border-radius: 8px;
-  background: var(--hush);
+.sketch-bar .weight-line {
+  width: 16px;
+  border-radius: 99px;
+  background: currentColor;
+  transition: height 120ms var(--ease-out);
 }
-.rec-del {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--text);
+.sketch-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 5px;
+  background: var(--rule);
 }
-.rec-del:hover {
-  color: #ff5f57;
-  background: var(--hush);
+/* on a web page (the website's "draw on this page") the toolbar sits at the bottom, clear of the page's header */
+.sketch-layer.page .sketch-bar {
+  top: auto;
+  bottom: 20px;
 }
-.rec-empty {
-  padding: 24px 0;
-  font-size: 15px;
+/* on a web page (the website's "draw on this page") there's no board or native scroll tracker */
+.sketch-layer.page .sketch-bar [data-act="board"],
+.sketch-layer.page .sketch-bar [data-act="freeze"],
+.sketch-layer.page .sketch-bar [data-act="follow"],
+.sketch-layer.board .sketch-bar [data-act="follow"] {
+  display: none;
 }
-.rec-foot {
-  flex: none;
-  padding: 12px 26px 16px;
-  border-top: 1px solid var(--rule);
+/* the hand only means something on the board */
+.sketch-layer:not(.board) .sketch-bar [data-tool="hand"] {
+  display: none;
 }
-.rec-foot .actions {
-  padding: 0;
-}
-.rec-saved,
-.rec-foot .err {
-  margin: 0 0 10px;
-  font-size: 13.5px;
-}
-.rec-saved {
-  color: var(--strong);
-}
-.rec-saved::before {
-  content: "✓ ";
-  color: #28c840;
-}
-.rec-note {
-  margin: 10px 0 0;
-  font-size: 12.5px;
-}
-.rec-sheet .actions button:disabled {
-  opacity: 0.35;
-  cursor: default;
+@media (prefers-reduced-motion: reduce) {
+  .sketch-bar,
+  .sketch-toast,
+  .sketch-bar .weight-line {
+    transition: opacity 150ms linear;
+  }
+  .sketch-layer.board .sketch-paper,
+  .sketch-layer.shutter::after {
+    animation: none;
+  }
 }

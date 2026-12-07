@@ -5,3 +5,7 @@ build/
 .signing/
 mac/.build/
 .DS_Store
+.env
+.env.*
+!.env.example
+*.dmg

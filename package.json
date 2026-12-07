@@ -1,13 +1,15 @@
 {
   "name": "heycanvas",
   "private": true,
-  "description": "Send a link; heycanvas teaches it on the learner's own Mac.",
-  "workspaces": ["shared", "core", "web", "site"],
+  "description": "heycanvas: your Mac's screen is a canvas.",
+  "workspaces": [
+    "shared",
+    "web"
+  ],
   "scripts": {
     "build": "./scripts/build.sh",
     "test": "./scripts/test.sh",
     "typecheck": "bun run --filter '*' typecheck",
-    "dev:web": "bun run --cwd web dev",
-    "dev:site": "bun run --cwd site dev"
+    "dev:web": "bun run --cwd web dev"
   }
 }

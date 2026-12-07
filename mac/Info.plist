@@ -20,17 +20,6 @@
   <string>14.0</string>
   <key>LSUIElement</key>
   <true/>
-  <key>CFBundleURLTypes</key>
-  <array>
-    <dict>
-      <key>CFBundleURLName</key>
-      <string>heycanvas tutorial link</string>
-      <key>CFBundleURLSchemes</key>
-      <array>
-        <string>heycanvas</string>
-      </array>
-    </dict>
-  </array>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>

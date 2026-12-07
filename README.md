@@ -1,84 +1,133 @@
 # heycanvas
 
-Send someone a link; heycanvas teaches it on their own Mac. It shows what they're learning and where they are, points at the real button on their screen, draws when a picture helps, and waits for them to click. It does a step for them only when they ask (and they confirm each action).
+**Your Mac's screen is a canvas.** Draw over any app, keep working with your drawings attached to scrolling pages, freeze screens onto an infinite board, and run live cursor/spotlight/zoom tools for demos and recordings.
 
-## Use
+Free and open source (MIT). Native macOS menu bar app (macOS 14+, Apple Silicon). 100% local — no account, no telemetry.
+
+---
+
+## Features
+
+- **Draw over anything (`⌃⌥D`)**: Transparent overlay above all apps (including full-screen apps and multi-display setups) with hand-drawn [rough.js](https://roughjs.com/) shapes and handwriting fonts.
+- **Keep working (`Esc` + hold `⌥`)**: Press `Esc` to hand the screen back to your apps while drawings stay visible. Hold `⌥` and drag anytime to add strokes without switching modes.
+- **Follow scroll (`G`)**: In pass mode, annotations stick to scrolling web pages, docs, and moving windows via Apple Vision pixel tracking (falls back to scroll-wheel tracking if Screen Recording permission is not granted).
+- **Freeze to an infinite board (`F` / `B`)**: Capture the screen + your annotations onto a persistent warm-paper infinite canvas (`board.json`), line up multiple screens side by side, pan/zoom, and draw arrows between them.
+- **Presenter & recording tools (work anytime, outside draw mode)**:
+  - **`⌃1`** Cursor highlight halo with left/right click ripples
+  - **`⌃2`** Spotlight dimming around the cursor
+  - **`⌃3`** Live 60fps zoom loupe (`1.5×`–`4.0×`)
+  - **`⌃=` / `⌃−`** Resize spotlight or magnification; **`Esc`** exits spotlight/zoom immediately
+- **Vector editing & instant export**: Select, move, resize, recolor (`1–4`), adjust stroke weight (`[`/`]`), paste images/text (`⌘V`), 200-step undo/redo, and **`⌘S`** to save a composite PNG to `~/Pictures/heycanvas` and copy it to the clipboard.
+
+---
+
+## Install
+
+### Option 1: Download from Releases
+
+1. Download `heycanvas.dmg` from [GitHub Releases](https://github.com/jiatastic/heycanvas/releases).
+2. Drag **heycanvas.app** into **Applications**.
+3. Because community builds are not notarized with an Apple Developer ID yet, run once in Terminal before opening:
+   ```bash
+   xattr -cr /Applications/heycanvas.app
+   ```
+4. Launch **heycanvas** (look for the ✎ icon in the menu bar).
+
+### Option 2: Build from source
+
+Requires **macOS 14+**, **Apple Silicon**, **Xcode Command Line Tools** (`swiftc`), and **[Bun](https://bun.sh)**.
 
 ```bash
-bun install                   # all packages (a bun workspace)
-./scripts/build.sh --run      # build + launch build/heycanvas.app (menu bar ✎)
-./scripts/test.sh             # tests: tutorial format & links, step logic, recording drafts, web→app link decoding
+git clone https://github.com/jiatastic/heycanvas.git
+cd heycanvas
+bun install
+./scripts/build.sh --run
 ```
 
-- Menu bar ✎ → **示例教程**: three built-in tutorials (Finder, System Settings, Google).
-- Open a tutorial link: `open 'heycanvas://lesson?src=https://example.com/my-tutorial.md'`, or copy the link and use ✎ → **打开剪贴板里的教程链接**.
-- Or ✎ → **打开教程文件…** for a local `.md`.
+Try the drawing engine in a browser without the Mac shell:
 
-Permissions: **Screen Recording** (the tutor sees the screen) and **Accessibility** (reading buttons, noticing Return, clicking/typing when asked). Grant both in System Settings > Privacy & Security, then quit & reopen.
+```bash
+bun run dev:web
+# open http://localhost:5173/?draw
+```
 
-## Sharing (the website, `site/`)
-
-A static site, no server: `bun run dev:site` (build: `cd site && bun run build` → `site/dist`).
-
-- `/new/`: write a tutorial, see it as the learner will, copy a link. The tutorial travels **inside the link** (deflated + base64url in the `#fragment`, never sent to any server), or points at a `.md` you host.
-- `/t/#<code>` or `/t/?src=<https url>`: anyone can read the tutorial in a browser, no install. **在我的 Mac 上一步步带我做** opens it in the app (`heycanvas://lesson?md=<code>` / `?src=`); if nothing happens, the page offers the download (`site/src/config.ts` `DOWNLOAD_URL`, empty until there's a notarized build).
-- The app's **打开剪贴板里的教程链接** also accepts these web links.
-- Lines after `<!-- tutor -->` are for the tutor only: the web page hides them, the app passes them on.
-
-## Recording a tutorial
-
-Menu bar ✎ → **录制教程…** (⌘R), do the task once, press **完成** on the tag at the top. Each click, typed field, shortcut and drag becomes a step with a circled screenshot; edit the words, then **保存** (`~/Documents/heycanvas 教程/<title>/tutorial.md` + images) or **在 heycanvas 里试一遍**. Needs Screen Recording + Accessibility. UI demo without the app: `/?demo=record`.
-
-## Writing a tutorial
-
-A Markdown file, hosted anywhere over https (a GitHub gist's "Raw" link works):
-
-```markdown
 ---
-title: 用 Google 只搜最近一周的结果
-author: Henry
-start: https://www.google.com        # optional, opened when the learner presses 开始
+
+## Shortcuts
+
+### Global (anywhere on your Mac)
+
+| Shortcut | Action |
+|---|---|
+| `⌃⌥D` | Toggle drawing on screen / pass mode (drawings stay) |
+| `⌃1` | Toggle cursor highlight halo + click ripples |
+| `⌃2` | Toggle spotlight dimming |
+| `⌃3` | Toggle live zoom loupe |
+| `⌃=` / `⌃−` | Resize spotlight or zoom level (while active) |
+| `Esc` | Exit draw mode to pass mode, or dismiss spotlight/zoom |
+| Hold `⌥` + drag | Quick-draw over apps while in pass mode |
+
+### Drawing tools (in draw mode)
+
+| Key | Tool / Action |
+|---|---|
+| `V` | Select (drag to move, handles to resize, `⇧` constrain) |
+| `P` | Pen |
+| `M` | Highlighter (`⇧` for straight line) |
+| `K` | Laser pointer (glows and fades out automatically) |
+| `A` / `L` | Arrow / Line (`⇧` snaps to 15°) |
+| `R` / `O` | Rectangle / Ellipse (hold `⌥` for translucent fill, `⇧` square/circle) |
+| `T` | Text (double-click canvas or existing text; `⌘Enter` / `Esc` to commit) |
+| `E` | Eraser |
+| `1`–`4` | Ink colors: blue, black, red, highlighter yellow (also recolors selection) |
+| `[` / `]` | Stroke weight: Fine / Medium / Bold (also updates selection) |
+| `G` | Toggle Follow scroll (screen layer) |
+| `F` / `B` | Freeze screen to board / Switch between screen & board |
+| `H` / `Space`-drag | Pan on board; pinch or `⌘±` zoom; `⇧1` fit all, `⇧2` fit selection, `⇧0` 100% |
+| `⌘S` / `⌘⇧C` | Save PNG to `~/Pictures/heycanvas` & copy / Copy PNG only |
+| `C` | Clear current layer (`⌘Z` to undo) |
+| `⌘Z` / `⌘⇧Z` | Undo / Redo (per layer) |
+| `⇧H` | Hide/show floating toolbar |
+
 ---
-目标：搜索「Apple 发布会」，并把结果限定在过去一周。
 
-1. 在 Google 搜索框里输入「Apple 发布会」，按回车
-2. 点搜索框下面的「工具」
-3. 点「时间不限」，改成「过去一周」
+## Permissions & Privacy
+
+- **Screen Recording** is the only optional macOS permission. It is used solely on-device for **Freeze (`F`)**, **Export (`⌘S`)**, **Zoom Loupe (`⌃3`)**, and **Vision Follow Scroll (`G`)**. Drawing, laser pointer, cursor halo, spotlight, and wheel-fallback scrolling work without it.
+- Everything stays on your Mac. The infinite board is stored locally at `~/Library/Application Support/heycanvas/board.json`, exported PNGs go to `~/Pictures/heycanvas`, and logs go to `~/Library/Logs/heycanvas.log`.
+
+---
+
+## Architecture
+
+```text
+mac/     Swift shell    Multi-display click-through overlays (OverlayController.swift),
+                        native CoreAnimation presenter tools (PresenterController.swift),
+                        Apple Vision scroll tracking (ScrollTracker.swift), Carbon hotkeys
+web/     Drawing engine src/sketch/: scene.ts (immutable shapes, geometry, camera, undo),
+                        render.ts (rough.js SVG), export.ts (PNG), index.ts (tools & UI)
+shared/  Assets         Bundled handwriting fonts (Excalifont + Xiaolai, OFL-1.1)
+scripts/ Tooling        build.sh, package-dmg.sh, test.sh, setup-signing.sh
 ```
 
-The numbered list is the plan shown to the learner; anything else is context for the tutor. Steps are optional: a goal alone works. Easiest: write it on the site's `/new/` page and copy the link. Direct app links: `heycanvas://lesson?src=<URL-encoded raw URL>` or `heycanvas://lesson?md=<code>`. Samples: `web/public/lessons/`.
+### Development & Testing
 
-## How it works
-
-```
-mac/     Swift shell    click-through overlay, heycanvas:// links, lesson loading, screenshots, recording, click/type/scroll; hosts web/
-web/     React UI       lesson panel, Claude's pointer (guide.ts) and whiteboard (board.ts), tool runner (App.tsx),
-                        reading other apps' controls (cua.ts), did-they-do-the-step (steps.ts), recording drafts (recording.ts)
-core/    TypeScript     one `claude -p` per lesson over stream-json + the heycanvas MCP server (the tutor's tools)
-site/    static site    the tutorial page (/t), writing one (/new), the home note
-shared/  TypeScript     what they share: the tutorial format (lesson.ts), tutorial links (link.ts), the core protocol,
-                        the handwriting fonts (hand/, served at /hand by every Vite app via vite-hand.mjs)
+```bash
+./scripts/test.sh        # scene model unit tests (bun test)
+bun run typecheck        # TypeScript check
+./scripts/build.sh --run # build, sign locally, and relaunch heycanvas.app
+./scripts/package-dmg.sh # package build/heycanvas.dmg for distribution
 ```
 
-One bun workspace (`package.json` at the root, one `bun.lock`); packages import each other as `@heycanvas/shared/…`. Tests live next to each package (`shared/test`, `web/test`) plus `mac/Tests` (the Swift side of tutorial links); `scripts/test.sh` runs them all.
+For hot-reloading the WebView UI inside the Mac app:
 
-- The tutor gets the tutorial (as untrusted data) plus a screenshot, and teaches through MCP tools: `guide_step` (point at one step, wait for the learner's click), `sketch`, `progress`, `find_ui`, `look`, `scroll`, and, only when asked, `click` / `type` / `open_url`.
-- web <-> shell: `window.webkit.messageHandlers.native` / `window.__native(msg)`; shell <-> core: JSON lines (`shared/src/protocol.ts`; the shell <-> web messages extend it in `web/src/protocol.ts`).
-- `find_ui` and background clicks use [Cua Driver](https://github.com/trycua/cua) (MIT), **bundled inside the app** at `Contents/Helpers/cua-driver` and run in Cua's embedded mode (`mac/Sources/heycanvas/CuaHost.swift`): macOS charges its Accessibility / Screen Recording use to heycanvas, so learners grant heycanvas once and never install or see Cua. Telemetry and update checks are off. `build.sh` copies it from `$CUA_DRIVER_BIN` or an installed `/Applications/CuaDriver.app` (see `mac/vendor/cua-driver/README.md`); without it the tutor falls back to screenshot coordinates and real mouse clicks.
-- For now the tutor is the learner's local Claude Code (needs `claude` installed and logged in). See DESIGN.md "Next" for the cloud tutor.
+```bash
+bun run dev:web
+HEYCANVAS_DEV_URL=http://localhost:5173 ./build/heycanvas.app/Contents/MacOS/heycanvas
+```
 
-## Config (env vars on the app / core)
+---
 
-- `HEYCANVAS_MODEL` — pass `--model` to Claude Code
-- `HEYCANVAS_CLAUDE_PATH` — explicit path to `claude`
-- `HEYCANVAS_DEV_URL=http://localhost:5173` — load the UI from `bun run dev:web` for hot reload
-- `HEYCANVAS_CORE_PATH` — run another core binary
+## License
 
-Try the UI without the app: `bun run dev:web`, then `/?demo` (a running lesson), `/?demo=consent` (the start card), `/?demo=record` (the recording review); more in `web/src/demo.ts`. Debug the web UI in the app: Safari > Develop > [this Mac] > heycanvas.
-
-## Build notes
-
-- Needs bun + Swift (Command Line Tools are enough), and Node ≥ 22 for `scripts/test.sh`. `scripts/swift-flags.sh` works around a CLT install that ships two `SwiftBridging` modulemaps.
-- Logs: `~/Library/Logs/heycanvas.log` (app), `heycanvas-cua.log` (Cua Driver).
-- Signing: `scripts/setup-signing.sh` creates a self-signed identity in `.signing/dev.keychain-db` (not your login keychain) so permission grants survive rebuilds. Undo: `rm -rf .signing`. Its name ("Canvas Local Dev") and the bundle id (`local.canvas.app`) predate the rename and stay until Developer ID signing: macOS ties the permission grants to both.
-- Handwriting fonts: Excalifont + Xiaolai (OFL-1.1) from Excalidraw, vendored into `shared/hand` by `shared/vendor-hand-fonts.mjs`.
+Code is licensed under the [MIT License](LICENSE). Handwriting fonts (`Excalifont` and `Xiaolai`, originally from Excalidraw) in `shared/hand/` are licensed under [OFL-1.1](https://openfontlicense.org/).

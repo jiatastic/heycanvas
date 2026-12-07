@@ -1,0 +1,11 @@
+/* The app's page: a transparent, full-screen overlay that never scrolls (the drawing is styles.css). */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+}

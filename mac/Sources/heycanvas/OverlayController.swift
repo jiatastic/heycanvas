@@ -1,6 +1,15 @@
 import AppKit
 import ScreenCaptureKit
+import UniformTypeIdentifiers
 import WebKit
+
+/// Trackpad pinch goes to the drawing (zooming the board) instead of WebKit, while drawing.
+final class OverlayWebView: WKWebView {
+    var onMagnify: ((NSEvent) -> Bool)?
+    override func magnify(with event: NSEvent) {
+        if onMagnify?(event) != true { super.magnify(with: event) }
+    }
+}
 
 /// Borderless, transparent, above everything (including full-screen apps), and able to take
 /// keyboard focus without activating our app — so the app you were in stays "frontmost".
@@ -9,64 +18,36 @@ final class OverlayPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// An always-present, normally click-through overlay hosting the shared web UI.
-/// The web UI decides where it wants the mouse (nowhere / everywhere / just the panel);
-/// this class only enforces that, relays to the core, takes screenshots and hands focus around.
-final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
-    private let core: CoreProcess
-    private let panel: OverlayPanel
-    private let webView: WKWebView
-    private var webReady = false
+/// One transparent click-through overlay bound to a single physical display.
+final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    let displayID: CGDirectDisplayID
+    let panel: OverlayPanel
+    let webView: OverlayWebView
+    private weak var coordinator: OverlayController?
+
+    var webReady = false
     private var outbox: [String] = []
+    /// Where the drawing toolbar is on this display (CSS px): in pass mode it still takes the mouse.
+    var drawRects: [CGRect] = []
+    /// In pass mode, ⌥ is held on this display: the overlay takes the mouse until you let go.
+    var holding = false
+    /// Tracks scrolling / window movement under screen drawings while in pass mode.
+    private(set) var scrollTracker: ScrollTracker!
 
-    /// The app the learner is working in (never us); gets the keyboard back after they type into the panel.
-    private var previousApp: NSRunningApplication?
-    private var hitRects: [CGRect] = []
-    private var hitTimer: Timer?
-    /// AppDelegate wires this to the click watcher (only active while a step waits, or while recording).
-    var onWatchUser: ((Bool) -> Void)?
-
-    /// Recording a tutorial (TutorialRecorder.swift): the learner's actions go there instead while it's on.
-    private(set) lazy var recorder = TutorialRecorder(overlay: self)
-
-    /// The learner did something while a step waits: report it, points in overlay CSS px.
-    func user(_ e: UserEvent) {
-        if recorder.on { return recorder.record(e) }
-        let at = { (type: String, p: CGPoint, extra: [String: Any]) -> [String: Any] in
-            (self.localPoint(p) as [String: Any]).merging(extra) { a, _ in a }.merging(["type": type]) { _, b in b }
-        }
-        switch e {
-        case let .click(p, count):
-            send(at("user.click", p, ["count": count]))
-        case let .rightClick(p):
-            send(at("user.rightclick", p, [:]))
-        case let .drag(from, to):
-            send(["type": "user.drag", "from": localPoint(from), "to": localPoint(to)])
-        case .submit:
-            send(["type": "user.return"])
-        case let .keys(k):
-            send(["type": "user.keys", "keys": k])
-        case let .typed(n):
-            send(["type": "user.typed", "count": n])
-        case .scrolled:
-            send(["type": "user.scroll"])
-        }
-    }
-
-    init(core: CoreProcess) {
-        self.core = core
+    init(screen: NSScreen, displayID: CGDirectDisplayID, coordinator: OverlayController) {
+        self.displayID = displayID
+        self.coordinator = coordinator
 
         let config = WKWebViewConfiguration()
         let webRoot = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/web")
         config.setURLSchemeHandler(BundleSchemeHandler(root: webRoot), forURLScheme: "heycanvas-app")
-        webView = WKWebView(frame: .zero, configuration: config)
+        webView = OverlayWebView(frame: .zero, configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
         webView.underPageBackgroundColor = .clear
         webView.isInspectable = true  // Safari > Develop > [this Mac] > heycanvas
         webView.autoresizingMask = [.width, .height]
 
-        let frame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        panel = OverlayPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel = OverlayPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .screenSaver
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -81,7 +62,18 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
 
         super.init()
 
+        scrollTracker = ScrollTracker(displayID: displayID, frame: screen.frame) { [weak self] dx, dy in
+            guard let self, self.coordinator?.drawMode == "pass", !self.holding else { return }
+            self.send(["type": "draw.scroll", "dx": Double(dx), "dy": Double(dy)])
+        }
+
         config.userContentController.add(self, name: "native")
+        webView.onMagnify = { [weak self] event in
+            guard let self, self.coordinator?.drawMode == "draw" else { return false }
+            let p = event.locationInWindow
+            self.send(["type": "draw.magnify", "m": event.magnification, "x": p.x, "y": self.panel.frame.height - p.y])
+            return true
+        }
         webView.navigationDelegate = self
         webView.uiDelegate = self
 
@@ -91,316 +83,27 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
         } else {
             webView.load(URLRequest(url: URL(string: "heycanvas-app://app/index.html")!))
         }
-        panel.orderFrontRegardless()  // invisible and click-through until a lesson opens
+        panel.orderFrontRegardless()  // invisible and click-through until you draw
+    }
 
-        // Keep track of the app the learner is in, so find_ui reads the right one and typing goes back to it.
-        if let app = NSWorkspace.shared.frontmostApplication, app != NSRunningApplication.current { previousApp = app }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
-            guard let self, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app != NSRunningApplication.current else { return }
-            self.previousApp = app
-            self.send(["type": "context", "context": self.frontmostContext()])
+    func updateScreen(_ screen: NSScreen) {
+        if panel.frame != screen.frame {
+            panel.setFrame(screen.frame, display: true)
+            scrollTracker.updateFrame(screen.frame)
         }
     }
 
-    // MARK: - Lessons
-
-    /// Show a tutorial on the screen the learner is looking at (the one under the mouse).
-    func openLesson(_ lesson: LessonLoader.Loaded) {
-        var message = prepareScreen()
-        message["type"] = "lesson.open"
-        message["source"] = lesson.source
-        message["text"] = lesson.text
-        message["trusted"] = lesson.trusted
-        send(message)
-        CuaHost.shared.prewarm()  // ready by the time the tutor first reads the screen
-    }
-
-    /// Move the overlay to the screen under the mouse and gather what the web UI needs.
-    func prepareScreen() -> [String: Any] {
-        let context = frontmostContext()
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main!
-        if panel.frame != screen.frame { panel.setFrame(screen.frame, display: true) }
-        panel.orderFrontRegardless()
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
-        return [
-            "context": context,
-            // Top-left of this display in global top-left coordinates (what Cua's element frames use).
-            "origin": ["x": screen.frame.minX, "y": primaryHeight - screen.frame.maxY],
-            "insets": Self.insets(screen),
-            "cursor": ["x": mouse.x - screen.frame.minX, "y": screen.frame.maxY - mouse.y],
-        ]
-    }
-
-    /// Areas covered by the menu bar / notch and the Dock, so the web UI can avoid them.
-    private static func insets(_ screen: NSScreen) -> [String: CGFloat] {
-        let full = screen.frame, visible = screen.visibleFrame
-        return [
-            "top": max(full.maxY - visible.maxY, screen.safeAreaInsets.top),
-            "bottom": visible.minY - full.minY,
-            "left": visible.minX - full.minX,
-            "right": full.maxX - visible.maxX,
-        ]
-    }
-
-    // MARK: - Mouse pass-through
-
-    /// none: every click goes to the apps underneath. all: the overlay takes the mouse.
-    /// rects: only those areas (CSS px, top-left origin) take the mouse; polled since AppKit
-    /// has no per-region ignoresMouseEvents.
-    private func setInteractive(mode: String, rects: [CGRect]) {
-        hitTimer?.invalidate()
-        hitTimer = nil
-        switch mode {
-        case "all":
-            panel.ignoresMouseEvents = false
-        case "rects":
-            hitRects = rects
-            updateHitTest()
-            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.updateHitTest() }
-            RunLoop.main.add(timer, forMode: .common)
-            hitTimer = timer
-        default:
-            panel.ignoresMouseEvents = true
+    func setIgnoresMouse(_ ignores: Bool) {
+        if panel.ignoresMouseEvents != ignores {
+            panel.ignoresMouseEvents = ignores
         }
     }
 
-    private func updateHitTest() {
-        let mouse = NSEvent.mouseLocation
-        let frame = panel.frame
-        let p = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
-        let inside = hitRects.contains { $0.insetBy(dx: -2, dy: -2).contains(p) }
-        if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
-    }
-
-    // MARK: - Keyboard
-
-    private func setFocus(_ on: Bool) {
-        if on {
-            panel.makeKey()
-            panel.makeFirstResponder(webView)
-            send(["type": "focus.ok"])
-        } else if panel.isKeyWindow {
-            previousApp?.activate()
-        }
-    }
-
-    // MARK: - Context
-
-    func frontmostContext() -> [String: Any] {
-        let front = NSWorkspace.shared.frontmostApplication
-        guard let app = front == NSRunningApplication.current ? previousApp : front, !app.isTerminated else { return [:] }
-        var ctx: [String: Any] = ["app": app.localizedName ?? "", "pid": Int(app.processIdentifier), "cua": CuaHost.shared.available]
-        if let id = app.bundleIdentifier { ctx["bundleId"] = id }
-        // Window titles are only visible with Screen Recording permission.
-        if let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
-           let window = windows.first(where: {
-               ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0
-           }),
-           let title = window[kCGWindowName as String] as? String, !title.isEmpty {
-            ctx["windowTitle"] = title
-        }
-        return ctx
-    }
-
-    // MARK: - Screenshot
-
-    /// This display as a JPEG, without our overlay. maxWidth caps the pixel width (recordings don't need 5K).
-    func captureJPEG(maxWidth: CGFloat? = nil, quality: Double = 0.9) async throws -> Data {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        let screen = panel.screen ?? NSScreen.main!
-        let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
-            throw NSError(domain: "heycanvas", code: 1, userInfo: [NSLocalizedDescriptionKey: "找不到显示器"])
-        }
-        // Leave our own overlay (panel, drawings) out: the tutor sees the learner's screen as it is.
-        let ours = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
-        let filter = SCContentFilter(display: display, excludingApplications: ours, exceptingWindows: [])
-        let config = SCStreamConfiguration()
-        var scale = screen.backingScaleFactor
-        if let maxWidth { scale = min(scale, maxWidth / CGFloat(display.width)) }
-        config.width = Int(CGFloat(display.width) * scale)
-        config.height = Int(CGFloat(display.height) * scale)
-        config.showsCursor = false
-        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: quality]) else {
-            throw NSError(domain: "heycanvas", code: 2, userInfo: [NSLocalizedDescriptionKey: "截图编码失败"])
-        }
-        return jpeg
-    }
-
-    private func capture(reqId: String) async {
-        do {
-            let jpeg = try await captureJPEG()
-            // Which app/window this screenshot shows (tab titles included): actions are refused later if it changed.
-            send(["type": "context", "context": frontmostContext()])
-            send(["type": "capture.result", "reqId": reqId, "ok": true, "dataUrl": "data:image/jpeg;base64," + jpeg.base64EncodedString()])
-        } catch {
-            let noPermission = !CGPreflightScreenCaptureAccess()
-            send([
-                "type": "capture.result", "reqId": reqId, "ok": false, "permission": noPermission,
-                "error": noPermission ? "需要屏幕录制权限（授权后重启 heycanvas）。" : "截图失败：\(error.localizedDescription)",
-            ])
-        }
-    }
-
-    // MARK: - Scroll (the agent's hand)
-
-    /// Scroll whatever is under (x, y) (CSS px in the overlay) by dy px, in small steps like a trackpad.
-    /// Posting events needs Accessibility. The cursor hops there and back so the right window gets it.
-    private func scroll(reqId: String, x: Double, y: Double, dy: Double) {
-        guard AXIsProcessTrusted() else {
-            AppDelegate.askForAccessibility(force: true)
-            send(["type": "scroll.result", "reqId": reqId, "ok": false, "error": "需要「辅助功能」权限才能滚动（授权后重启 heycanvas）。"])
-            return
-        }
-        let frame = panel.frame
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? frame.height
-        let target = CGPoint(x: frame.minX + x, y: primaryHeight - frame.maxY + y)
-        let original = CGEvent(source: nil)?.location ?? target
-
-        CGWarpMouseCursorPosition(target)
-        var remaining = -dy  // wheel: positive = content moves down (scroll up)
-        let steps = max(1, Int((abs(dy) / 90).rounded(.up)))
-        let per = remaining / Double(steps)
-        for i in 0..<steps {
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(14 * i)) {
-                let amount = i == steps - 1 ? remaining : per
-                remaining -= amount
-                let ev = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(amount.rounded()), wheel2: 0, wheel3: 0)
-                ev?.location = target
-                ev?.post(tap: .cghidEventTap)
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(14 * steps + 30)) { [weak self] in
-            CGWarpMouseCursorPosition(original)
-            self?.send(["type": "scroll.result", "reqId": reqId, "ok": true])
-        }
-    }
-
-    // MARK: - Click / type (the agent's hand; the web UI got the user's approval first)
-
-    private func globalPoint(_ x: Double, _ y: Double) -> CGPoint {
-        let frame = panel.frame
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? frame.height
-        return CGPoint(x: frame.minX + x, y: primaryHeight - frame.maxY + y)
-    }
-
-    /// Global top-left point (CGEvent, accessibility) → overlay CSS px.
-    func localPoint(_ p: CGPoint) -> [String: Double] {
-        let frame = panel.frame
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? frame.height
-        return ["x": p.x - frame.minX, "y": p.y - (primaryHeight - frame.maxY)]
-    }
-
-    /// Global top-left rect ({x, y, w, h}, as AXProbe reports it) → overlay CSS px.
-    func localRect(_ f: Any?) -> [String: Double]? {
-        guard let f = f as? [String: Any], let x = f["x"] as? CGFloat, let y = f["y"] as? CGFloat, let w = f["w"] as? CGFloat, let h = f["h"] as? CGFloat else { return nil }
-        var r = localPoint(CGPoint(x: x, y: y))
-        r["w"] = w
-        r["h"] = h
-        return r
-    }
-
-    private func click(reqId: String, x: Double, y: Double) {
-        guard AXIsProcessTrusted() else {
-            AppDelegate.askForAccessibility(force: true)
-            send(["type": "click.result", "reqId": reqId, "ok": false, "error": "需要「辅助功能」权限才能点击（授权后重启 heycanvas）。"])
-            return
-        }
-        let target = globalPoint(x, y)
-        // Let the click fall through to the app underneath, whatever the overlay is showing.
-        let wasIgnoring = panel.ignoresMouseEvents
-        panel.ignoresMouseEvents = true
-        hitTimer?.invalidate()
-        let src = CGEventSource(stateID: .hidSystemState)
-        CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)?.post(tap: .cghidEventTap)
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(40)) {
-            CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: target, mouseButton: .left)?.post(tap: .cghidEventTap)
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) { [weak self] in
-                CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: target, mouseButton: .left)?.post(tap: .cghidEventTap)
-                Log.write("agent click at \(Int(target.x)),\(Int(target.y))")
-                guard let self else { return }
-                self.panel.ignoresMouseEvents = wasIgnoring
-                if !self.hitRects.isEmpty { self.setInteractive(mode: "rects", rects: self.hitRects) }
-                self.send(["type": "click.result", "reqId": reqId, "ok": true])
-            }
-        }
-    }
-
-    private func typeText(reqId: String, text: String, submit: Bool) {
-        guard AXIsProcessTrusted() else {
-            AppDelegate.askForAccessibility(force: true)
-            send(["type": "type.result", "reqId": reqId, "ok": false, "error": "需要「辅助功能」权限才能输入（授权后重启 heycanvas）。"])
-            return
-        }
-        // Keystrokes must reach the app the user is in, not our overlay.
-        if panel.isKeyWindow { previousApp?.activate() }
-        let src = CGEventSource(stateID: .hidSystemState)
-        let chars = Array(text.utf16)
-        var i = 0
-        func postChunk() {
-            guard i < chars.count else {
-                if submit {
-                    CGEvent(keyboardEventSource: src, virtualKey: 36, keyDown: true)?.post(tap: .cghidEventTap)
-                    CGEvent(keyboardEventSource: src, virtualKey: 36, keyDown: false)?.post(tap: .cghidEventTap)
-                }
-                Log.write("agent typed \(chars.count) chars\(submit ? " + return" : "")")
-                send(["type": "type.result", "reqId": reqId, "ok": true])
-                return
-            }
-            let chunk = Array(chars[i..<min(i + 16, chars.count)])
-            i += chunk.count
-            for down in [true, false] {
-                let ev = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down)
-                chunk.withUnsafeBufferPointer { ev?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: $0.baseAddress) }
-                ev?.post(tap: .cghidEventTap)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(25)) { postChunk() }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(120)) { postChunk() }
-    }
-
-    // MARK: - Open a web page (the tutorial's start page; or a step, after the learner approved)
-
-    private func openURL(reqId: String, url: String) {
-        guard let u = URL(string: url), u.scheme == "https" || u.scheme == "http" else {
-            send(["type": "open.result", "reqId": reqId, "ok": false, "error": "只能打开 http(s) 网址"])
-            return
-        }
-        NSWorkspace.shared.open(u)
-        send(["type": "open.result", "reqId": reqId, "ok": true])
-    }
-
-    // MARK: - Cua Driver (embedded: accessibility-tree eyes and background hands)
-
-    private func runCua(reqId: String, tool: String, args: Any) {
-        let json = (try? JSONSerialization.data(withJSONObject: args)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        CuaHost.shared.call(tool, json: json) { [weak self] ok, text in
-            self?.send(["type": "cua.result", "reqId": reqId, "ok": ok, "text": text])
-        }
-    }
-
-    static func openSettings(_ pane: String) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    // MARK: - Messaging
-
-    /// A JSON line from the core, wrapped and passed to the web UI untouched.
-    func forwardFromCore(_ line: String) {
-        guard line.hasPrefix("{") else {
-            NSLog("[core stdout] %@", line)
-            return
-        }
-        // What the tutor does, for debugging a lesson (tool names and arguments, errors; not its words or screenshots).
-        if line.contains("\"type\":\"tool.call\"") || line.contains("\"type\":\"error\"") || line.contains("\"type\":\"turn.done\"") {
-            Log.write("core: " + String(line.prefix(300)))
-        }
-        sendRaw("{\"type\":\"core\",\"payload\":\(line)}")
+    func tearDown() {
+        scrollTracker.stop()
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "native")
+        panel.orderOut(nil)
+        panel.close()
     }
 
     func send(_ message: [String: Any]) {
@@ -420,61 +123,52 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
         }
     }
 
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
-        switch type {
-        case "ready":
-            webReady = true
-            Log.write("web UI ready (\(webView.url?.scheme ?? "?"))")
-            let pending = outbox
-            outbox.removeAll()
-            pending.forEach(sendRaw)
-        case "interactive":
-            let rects = (body["rects"] as? [[String: Any]] ?? []).compactMap { r -> CGRect? in
-                guard let x = r["x"] as? Double, let y = r["y"] as? Double, let w = r["w"] as? Double, let h = r["h"] as? Double else { return nil }
-                return CGRect(x: x, y: y, width: w, height: h)
-            }
-            setInteractive(mode: body["mode"] as? String ?? "none", rects: rects)
-        case "focus":
-            setFocus(body["on"] as? Bool ?? false)
-        case "cua":
-            guard let reqId = body["reqId"] as? String, let tool = body["tool"] as? String else { return }
-            runCua(reqId: reqId, tool: tool, args: body["args"] ?? [:])
-        case "click":
-            guard let reqId = body["reqId"] as? String else { return }
-            click(reqId: reqId, x: body["x"] as? Double ?? 0, y: body["y"] as? Double ?? 0)
-        case "type":
-            guard let reqId = body["reqId"] as? String else { return }
-            typeText(reqId: reqId, text: body["text"] as? String ?? "", submit: body["submit"] as? Bool ?? false)
-        case "openURL":
-            guard let reqId = body["reqId"] as? String else { return }
-            openURL(reqId: reqId, url: body["url"] as? String ?? "")
-        case "scroll":
-            guard let reqId = body["reqId"] as? String else { return }
-            scroll(reqId: reqId, x: body["x"] as? Double ?? 0, y: body["y"] as? Double ?? 0, dy: body["dy"] as? Double ?? 0)
-        case "capture":
-            guard let reqId = body["reqId"] as? String else { return }
-            Task { @MainActor in await self.capture(reqId: reqId) }
-        case "core":
-            guard let payload = body["payload"],
-                  let data = try? JSONSerialization.data(withJSONObject: payload),
-                  let json = String(data: data, encoding: .utf8)
-            else { return }
-            core.send(json)
-        case "watchUser":
-            // A lesson's step ending doesn't stop the watching a recording needs.
-            onWatchUser?((body["on"] as? Bool ?? false) || recorder.on)
-        case "record.stop":
-            recorder.stop(notifyWeb: false)
-        case "record.save":
-            recorder.save(folder: body["folder"] as? String ?? "", files: body["files"] as? [[String: Any]] ?? [])
-        case "openPermissionSettings":
-            Self.openSettings("Privacy_ScreenCapture")
-        case "log":
-            Log.write("web: \(String(describing: body["message"] ?? ""))")
-        default:
-            break
+    func flushOutbox() {
+        let pending = outbox
+        outbox.removeAll()
+        pending.forEach(sendRaw)
+    }
+
+    /// This display as a JPEG, without any of our overlays (freeze, export).
+    func captureJPEG(quality: Double = 0.9) async throws -> Data {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
+            throw NSError(domain: "heycanvas", code: 1, userInfo: [NSLocalizedDescriptionKey: "No display found"])
         }
+        let screen = panel.screen ?? NSScreen.screens.first(where: { OverlayController.displayID(for: $0) == displayID }) ?? NSScreen.main
+        // Leave our own overlays (toolbar, drawings) out: the screen as it is.
+        let ours = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let filter = SCContentFilter(display: display, excludingApplications: ours, exceptingWindows: [])
+        let config = SCStreamConfiguration()
+        let scale = screen?.backingScaleFactor ?? 2
+        config.width = Int(CGFloat(display.width) * scale)
+        config.height = Int(CGFloat(display.height) * scale)
+        config.showsCursor = false
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: quality]) else {
+            throw NSError(domain: "heycanvas", code: 2, userInfo: [NSLocalizedDescriptionKey: "Couldn't encode the screenshot"])
+        }
+        return jpeg
+    }
+
+    func capture(reqId: String) async {
+        do {
+            let jpeg = try await captureJPEG()
+            send(["type": "capture.result", "reqId": reqId, "ok": true, "dataUrl": "data:image/jpeg;base64," + jpeg.base64EncodedString()])
+        } catch {
+            let noPermission = !CGPreflightScreenCaptureAccess()
+            send([
+                "type": "capture.result", "reqId": reqId, "ok": false, "permission": noPermission,
+                "error": noPermission ? "heycanvas needs Screen Recording permission (reopen heycanvas after allowing it)." : "Screenshot failed: \(error.localizedDescription)",
+            ])
+        }
+    }
+
+    // MARK: - WKScriptMessageHandler
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+        coordinator?.handleMessage(from: self, body: body)
     }
 
     // MARK: - Links open in the browser, not in the overlay
@@ -495,9 +189,411 @@ final class OverlayController: NSObject, WKScriptMessageHandler, WKNavigationDel
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        NSLog("heycanvas: web content process died, reloading")
+        NSLog("heycanvas: web content process died on display %u, reloading", displayID)
         webReady = false
-        setInteractive(mode: "none", rects: [])
+        drawRects = []
+        holding = false
+        setIgnoresMouse(true)
         webView.reload()
+    }
+}
+
+/// Coordinates one always-present, click-through overlay per connected display. Hands the mouse and keyboard
+/// over as the drawing mode asks, follows the cursor across monitors, syncs tools and the board, and handles
+/// screenshots, pasteboard, and saved pictures.
+final class OverlayController: NSObject {
+    private var overlays: [CGDirectDisplayID: DisplayOverlay] = [:]
+    private var activeDisplayID: CGDirectDisplayID?
+    /// The app you're working in (never us); gets the keyboard back when you stop drawing.
+    private var previousApp: NSRunningApplication?
+    private var pollTimer: Timer?
+    /// Last tool/color/weight chosen on any display, replayed to newly added displays.
+    private var lastToolSync: [String: Any]?
+
+    /// Draw mode (⌃⌥D): off, draw (every overlay owns the mouse, active owns keyboard) or pass (drawings stay, you use the screen).
+    private(set) var drawMode = "off"
+    var drawing: Bool { drawMode != "off" }
+    var onDrawModeChange: ((String) -> Void)?
+
+    override init() {
+        super.init()
+        syncScreens()
+
+        // Keep track of the app you're in, so the keyboard goes back to it.
+        if let app = NSWorkspace.shared.frontmostApplication, app != NSRunningApplication.current { previousApp = app }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app != NSRunningApplication.current else { return }
+            self.previousApp = app
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.syncScreens()
+        }
+    }
+
+    static func displayID(for screen: NSScreen) -> CGDirectDisplayID {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
+    }
+
+    /// Areas covered by the menu bar / notch and the Dock, so the toolbar can avoid them.
+    private static func insets(_ screen: NSScreen) -> [String: CGFloat] {
+        let full = screen.frame, visible = screen.visibleFrame
+        return [
+            "top": max(full.maxY - visible.maxY, screen.safeAreaInsets.top),
+            "bottom": visible.minY - full.minY,
+            "left": visible.minX - full.minX,
+            "right": full.maxX - visible.maxX,
+        ]
+    }
+
+    private func screen(for displayID: CGDirectDisplayID) -> NSScreen? {
+        NSScreen.screens.first(where: { Self.displayID(for: $0) == displayID })
+    }
+
+    private func displayID(at point: NSPoint) -> CGDirectDisplayID? {
+        if let hit = NSScreen.screens.first(where: { NSMouseInRect(point, $0.frame, false) }) {
+            let id = Self.displayID(for: hit)
+            if overlays[id] != nil { return id }
+        }
+        if let main = NSScreen.main {
+            let id = Self.displayID(for: main)
+            if overlays[id] != nil { return id }
+        }
+        return overlays.keys.first
+    }
+
+    private func syncScreens() {
+        var live = Set<CGDirectDisplayID>()
+        for screen in NSScreen.screens {
+            let id = Self.displayID(for: screen)
+            live.insert(id)
+            if let existing = overlays[id] {
+                existing.updateScreen(screen)
+                if drawMode != "off" {
+                    existing.send(["type": "display.active", "active": id == activeDisplayID, "insets": Self.insets(screen)])
+                }
+            } else {
+                let overlay = DisplayOverlay(screen: screen, displayID: id, coordinator: self)
+                overlays[id] = overlay
+                if drawMode != "off" {
+                    let isActive = activeDisplayID == nil || id == activeDisplayID
+                    if activeDisplayID == nil { activeDisplayID = id }
+                    overlay.setIgnoresMouse(drawMode != "draw")
+                    overlay.send(["type": "draw", "mode": drawMode, "insets": Self.insets(screen), "active": isActive])
+                    if let lastToolSync { overlay.send(lastToolSync) }
+                }
+            }
+        }
+
+        for id in overlays.keys where !live.contains(id) {
+            overlays.removeValue(forKey: id)?.tearDown()
+        }
+
+        if let current = activeDisplayID, overlays[current] == nil {
+            activeDisplayID = displayID(at: NSEvent.mouseLocation)
+            if let next = activeDisplayID, drawMode != "off" {
+                activateDisplay(next)
+            }
+        }
+        Log.write("displays synced (\(overlays.count))")
+    }
+
+    // MARK: - Active display & mouse pass-through polling
+
+    private func startPolling() {
+        stopPolling()
+        pollTick()
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.pollTick() }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
+    }
+
+    private func stopPolling() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+    }
+
+    private func activateDisplay(_ id: CGDirectDisplayID) {
+        guard let next = overlays[id] else { return }
+        let prev = activeDisplayID.flatMap { overlays[$0] }
+        activeDisplayID = id
+
+        if let prev, prev.displayID != id {
+            prev.send(["type": "display.active", "active": false])
+        }
+        var msg: [String: Any] = ["type": "display.active", "active": true]
+        if let scr = screen(for: id) { msg["insets"] = Self.insets(scr) }
+        next.send(msg)
+
+        if drawMode == "draw" {
+            next.panel.orderFrontRegardless()
+            next.panel.makeKey()
+            next.panel.makeFirstResponder(next.webView)
+        }
+    }
+
+    private func pollTick() {
+        let mouse = NSEvent.mouseLocation
+        let buttons = NSEvent.pressedMouseButtons != 0
+
+        if drawMode == "draw" {
+            // Seamlessly move the toolbar and keyboard focus to whichever display the cursor enters (never mid-drag).
+            if !buttons, overlays.count > 1, let hovered = displayID(at: mouse), hovered != activeDisplayID {
+                activateDisplay(hovered)
+            }
+            return
+        }
+
+        guard drawMode == "pass" else { return }
+
+        // Start ⌥-hold only between clicks on whichever display the cursor is over; finish a stroke even if ⌥ comes up first.
+        let flags = NSEvent.modifierFlags.intersection([.option, .command, .control])
+        let hoveredID = displayID(at: mouse)
+
+        if let held = overlays.values.first(where: { $0.holding }) {
+            let keep = (flags == .option) || buttons
+            if !keep {
+                held.holding = false
+                held.send(["type": "draw.hold", "on": false])
+            }
+        } else if flags == .option && !buttons, let hoveredID, let target = overlays[hoveredID] {
+            target.holding = true
+            target.send(["type": "draw.hold", "on": true])
+        }
+
+        for overlay in overlays.values {
+            if overlay.holding {
+                overlay.setIgnoresMouse(false)
+                continue
+            }
+            let frame = overlay.panel.frame
+            let p = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
+            let inside = overlay.drawRects.contains { $0.insetBy(dx: -2, dy: -2).contains(p) }
+            overlay.setIgnoresMouse(!inside)
+        }
+    }
+
+    // MARK: - Drawing on the screen yourself
+
+    /// draw: every overlay takes the mouse, and the display under the cursor takes the keyboard (without activating us).
+    /// pass ("Use the screen"): drawings stay across all displays; only the toolbar takes the mouse (or any display while ⌥ is held),
+    /// and the keyboard goes back to the app you were in. off: screen drawings go, every overlay is click-through.
+    func setDrawMode(_ m: String) {
+        let mode = ["draw", "pass"].contains(m) ? m : "off"
+        guard mode != drawMode else { return }
+        drawMode = mode
+
+        if mode == "draw" {
+            activeDisplayID = displayID(at: NSEvent.mouseLocation)
+        }
+
+        let anyKey = overlays.values.contains { $0.panel.isKeyWindow }
+
+        switch mode {
+        case "draw":
+            for (id, overlay) in overlays {
+                overlay.holding = false
+                overlay.scrollTracker.stop()
+                overlay.panel.orderFrontRegardless()
+                overlay.setIgnoresMouse(false)
+                var msg: [String: Any] = ["type": "draw", "mode": "draw", "active": id == activeDisplayID]
+                if let scr = screen(for: id) { msg["insets"] = Self.insets(scr) }
+                overlay.send(msg)
+            }
+            if let activeID = activeDisplayID, let active = overlays[activeID] {
+                active.panel.makeKey()
+                active.panel.makeFirstResponder(active.webView)
+            }
+            startPolling()
+        case "pass":
+            for (id, overlay) in overlays {
+                overlay.holding = false
+                var msg: [String: Any] = ["type": "draw", "mode": "pass", "active": id == activeDisplayID]
+                if let scr = screen(for: id) { msg["insets"] = Self.insets(scr) }
+                overlay.send(msg)
+            }
+            if anyKey { previousApp?.activate() }
+            startPolling()
+        default:
+            stopPolling()
+            for overlay in overlays.values {
+                overlay.holding = false
+                overlay.scrollTracker.stop()
+                overlay.drawRects = []
+                overlay.setIgnoresMouse(true)
+                overlay.send(["type": "draw", "mode": "off", "active": false])
+            }
+            if anyKey { previousApp?.activate() }
+        }
+        Log.write("draw \(mode) (displays: \(overlays.count))")
+        onDrawModeChange?(mode)
+    }
+
+    /// ⌃⌥D: start drawing, or switch between drawing and using the screen (the drawings stay).
+    func toggleDrawKey() {
+        setDrawMode(drawMode == "draw" ? "pass" : "draw")
+    }
+
+    // MARK: - Pasteboard (⌘C / ⌘V while drawing)
+
+    /// What a paste should use: an image file copied in Finder, else text (ours or anyone's), else a picture
+    /// (a screenshot, "Copy Image"). Text wins over a picture because apps like Pages put both on the pasteboard.
+    static func readPasteboard() -> [String: Any] {
+        let pb = NSPasteboard.general
+        let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier],
+        ]
+        if let url = (pb.readObjects(forClasses: [NSURL.self], options: fileOptions) as? [URL])?.first,
+           let data = try? Data(contentsOf: url), let image = dataURL(data, type: UTType(filenameExtension: url.pathExtension)) {
+            return ["image": image]
+        }
+        if let text = pb.string(forType: .string) { return ["text": text] }
+        if let data = pb.data(forType: .png), let image = dataURL(data, type: .png) { return ["image": image] }
+        if let data = pb.data(forType: .tiff), let image = dataURL(data, type: .tiff) { return ["image": image] }
+        return [:]
+    }
+
+    /// PNG / JPEG / GIF go through as they are; anything else (TIFF, HEIC…) becomes a PNG.
+    private static func dataURL(_ data: Data, type: UTType?) -> String? {
+        for (t, mime) in [(UTType.png, "image/png"), (.jpeg, "image/jpeg"), (.gif, "image/gif")] where type?.conforms(to: t) == true {
+            return "data:\(mime);base64," + data.base64EncodedString()
+        }
+        guard let image = NSImage(data: data), let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return nil }
+        return "data:image/png;base64," + png.base64EncodedString()
+    }
+
+    // MARK: - The board and exported pictures
+
+    /// The board, kept across launches (pictures inside, as data URLs).
+    static let boardURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("heycanvas/board.json")
+    private static let boardQueue = DispatchQueue(label: "heycanvas.board")
+
+    private static func decodeDataURL(_ s: String) -> Data? {
+        guard s.hasPrefix("data:image/"), let comma = s.firstIndex(of: ",") else { return nil }
+        return Data(base64Encoded: String(s[s.index(after: comma)...]))
+    }
+
+    /// Exported pictures go to ~/Pictures/heycanvas: unlike Desktop or Documents, macOS doesn't stop to ask about it
+    /// (that prompt would sit behind the drawing overlay).
+    private static func savePicture(name: String, dataUrl: String) -> [String: Any] {
+        guard let data = decodeDataURL(dataUrl) else { return ["ok": false, "error": "That picture couldn't be read"] }
+        let safe = name.replacingOccurrences(of: #"[/:\\\n\r\t]"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces).prefix(100)
+        let base = String(safe.isEmpty ? "heycanvas.png" : safe).replacingOccurrences(of: ".png", with: "")
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/heycanvas")
+        var url = dir.appendingPathComponent(base + ".png")
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = dir.appendingPathComponent("\(base) \(n).png")
+            n += 1
+        }
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: url)
+            Log.write("exported a picture (\(data.count / 1024) KB)")
+            return ["ok": true, "path": url.path]
+        } catch {
+            return ["ok": false, "error": "Couldn't save the picture: \(error.localizedDescription)"]
+        }
+    }
+
+    static func openSettings(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private static func rects(_ body: [String: Any]) -> [CGRect] {
+        (body["rects"] as? [[String: Any]] ?? []).compactMap { r -> CGRect? in
+            guard let x = r["x"] as? Double, let y = r["y"] as? Double, let w = r["w"] as? Double, let h = r["h"] as? Double else { return nil }
+            return CGRect(x: x, y: y, width: w, height: h)
+        }
+    }
+
+    // MARK: - Messaging from a DisplayOverlay
+
+    func handleMessage(from sender: DisplayOverlay, body: [String: Any]) {
+        guard let type = body["type"] as? String else { return }
+        switch type {
+        case "ready":
+            sender.webReady = true
+            Log.write("web UI ready on display \(sender.displayID) (\(sender.webView.url?.scheme ?? "?"))")
+            sender.flushOutbox()
+            if drawMode != "off" {
+                var msg: [String: Any] = ["type": "draw", "mode": drawMode, "active": sender.displayID == activeDisplayID]
+                if let scr = screen(for: sender.displayID) { msg["insets"] = Self.insets(scr) }
+                sender.send(msg)
+            }
+            if let lastToolSync { sender.send(lastToolSync) }
+        case "draw":
+            setDrawMode(body["mode"] as? String ?? "off")
+        case "draw.rects":
+            sender.drawRects = Self.rects(body)
+        case "draw.anchor":
+            let active = (body["active"] as? Bool) ?? false
+            var rect: CGRect?
+            if let r = body["bounds"] as? [String: Any],
+               let x = r["x"] as? Double, let y = r["y"] as? Double,
+               let w = r["w"] as? Double, let h = r["h"] as? Double {
+                rect = CGRect(x: x, y: y, width: w, height: h)
+            }
+            sender.scrollTracker.setAnchor(enabled: active && drawMode == "pass", rect: rect)
+        case "tool.sync":
+            var msg: [String: Any] = ["type": "tool.sync"]
+            if let tool = body["tool"] as? String { msg["tool"] = tool }
+            if let color = body["color"] as? String { msg["color"] = color }
+            if let weight = body["weight"] as? Int { msg["weight"] = weight }
+            else if let weight = body["weight"] as? Double { msg["weight"] = Int(weight) }
+            lastToolSync = msg
+            for (id, overlay) in overlays where id != sender.displayID {
+                overlay.send(msg)
+            }
+        case "pasteboard.read":
+            guard let reqId = body["reqId"] as? String else { return }
+            var result = Self.readPasteboard()
+            result["type"] = "pasteboard.result"
+            result["reqId"] = reqId
+            sender.send(result)
+        case "pasteboard.write":
+            let pb = NSPasteboard.general
+            if let image = body["image"] as? String, let data = Self.decodeDataURL(image) {
+                pb.clearContents()
+                pb.setData(data, forType: .png)
+            } else if let text = body["text"] as? String {
+                pb.clearContents()
+                pb.setString(text, forType: .string)
+            }
+        case "board.save":
+            guard let json = body["json"] as? String else { return }
+            Self.boardQueue.async {
+                do {
+                    try FileManager.default.createDirectory(at: Self.boardURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try json.write(to: Self.boardURL, atomically: true, encoding: .utf8)
+                } catch { Log.write("board save failed: \(error.localizedDescription)") }
+            }
+            // Keep other displays' boards in sync when one display edits or freezes onto the board.
+            for (id, overlay) in overlays where id != sender.displayID {
+                overlay.send(["type": "board.data", "json": json])
+            }
+        case "board.load":
+            Self.boardQueue.async {
+                let json = (try? String(contentsOf: Self.boardURL, encoding: .utf8)) ?? ""
+                DispatchQueue.main.async { sender.send(["type": "board.data", "json": json]) }
+            }
+        case "file.save":
+            guard let reqId = body["reqId"] as? String else { return }
+            sender.send(Self.savePicture(name: body["name"] as? String ?? "", dataUrl: body["dataUrl"] as? String ?? "").merging(["type": "file.saved", "reqId": reqId]) { $1 })
+        case "capture":
+            guard let reqId = body["reqId"] as? String else { return }
+            Task { @MainActor in await sender.capture(reqId: reqId) }
+        case "openPermissionSettings":
+            Self.openSettings("Privacy_ScreenCapture")
+        case "log":
+            Log.write("web[\(sender.displayID)]: \(String(describing: body["message"] ?? ""))")
+        default:
+            break
+        }
     }
 }
