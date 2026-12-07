@@ -14,7 +14,7 @@
 
 <br/>
 
-<img src="assets/demo.gif" alt="heycanvas live demo: hand-drawn annotations over dark code and light dashboards, fading laser pointer, and freezing the screen onto an infinite board" width="100%" />
+<img src="assets/demo.gif" alt="heycanvas 5-act demo: hand-drawn annotations, scroll-locked ink following code, auto-fading laser, cursor halo & spotlight, live 2.5x zoom loupe, and freezing onto an infinite board" width="100%" />
 
 </div>
 
