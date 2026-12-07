@@ -48,12 +48,12 @@ flowchart LR
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/hero-screen.png" alt="Drawing over dark VSCode and light metrics with laser pointer, straight highlighter, and translucent fill" />
+      <img src="assets/hero-screen.png" alt="Drawing over a vibrant startup launch page and dark live-telemetry dashboard with laser pointer, straight highlighter, and translucent fill" />
       <br/>
-      <sub><b>Screen Layer (<code>⌃⌥D</code>)</b> — Hand-drawn ink & glowing laser that reads cleanly on both dark and light apps</sub>
+      <sub><b>Screen Layer (<code>⌃⌥D</code>)</b> — Hand-drawn ink & glowing laser that reads cleanly on both light and dark apps</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/hero-board.png" alt="Screen frozen onto the warm dot-grid infinite board with selection handles and zoom" />
+      <img src="assets/hero-board.png" alt="Launch desktop frozen onto the warm dot-grid infinite board with selection handles and zoom" />
       <br/>
       <sub><b>Infinite Board (<code>F</code> / <code>B</code>)</b> — Freeze multiple screens side by side, pan/zoom, and connect ideas (auto-saved locally)</sub>
     </td>
