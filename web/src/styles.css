@@ -1,34 +1,35 @@
-/* heycanvas — the drawing on your screen (sketch/). Ink is hand-drawn (rough.js, the hand font); the chrome you
-   touch (the toolbar, the zoom chip) is a small light "notes" window: white page, hairline frame, one soft shadow. */
-
 :root {
-  /* the hand is read from the root by the text tool (measuring), so it lives here */
   --hand: "Canvas Hand", "PingFang SC", cursive;
 }
 
-/* Tokens are scoped to the layer, so a page that hosts the drawing (the website) keeps its own. */
 .sketch-layer {
   color-scheme: light;
-  /* The chrome (toolbar, zoom chip): a small light window on any screen */
   --win: #ffffff;
   --frame-edge: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.16));
   --win-shadow: 0 10px 24px rgb(0 0 0 / 0.14), 0 1px 3px rgb(0 0 0 / 0.1);
   --strong: #000000;
-  --mark: rgb(254 234 61 / 0.35); /* highlighter behind the active tool */
-  --hush: rgb(0 0 0 / 0.045); /* quiet hover */
+  --mark: rgb(254 234 61 / 0.35);
+  --hush: rgb(0 0 0 / 0.045);
   --rule: rgb(0 0 0 / 0.08);
   --fg-2: #55555f;
   --fg-3: #8b8b95;
-  --accent: #1971c2; /* selection */
+  --accent: #1971c2;
+  --brand: #1f3fd1;
+  --brand-hover: #1a35b3;
   --danger: #e03131;
-
-  /* Motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-
-  /* Type: Inter for the chrome; the hand for what you write on the canvas */
   --font: "Inter Variable", "PingFang SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   font-family: var(--font);
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: none;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
+
 :where(.sketch-layer) button {
   font: inherit;
   color: inherit;
@@ -38,75 +39,99 @@
   cursor: pointer;
 }
 
-/* ---------- Drawing on the screen yourself (⌥D, sketch/): a small tldraw on your screen, plus a board ---------- */
-
-.sketch-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 2000; /* above everything: while drawing, the whole screen is paper */
-  display: none;
-  cursor: crosshair;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
 .sketch-layer.on {
   display: block;
 }
-/* "Use the screen": the drawings stay, everything but the toolbar lets the mouse through (the shell does the same) */
+
+.sketch-layer.on:not(.pass):not(.board)::before,
+.sketch-layer.pass.hold::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px rgb(31 63 209 / 0.78), inset 0 0 18px rgb(31 63 209 / 0.16);
+  animation: sketch-frame-in 150ms var(--ease-out);
+}
+
+@keyframes sketch-frame-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .sketch-layer.pass {
   pointer-events: none;
   cursor: auto;
 }
+
 .sketch-layer.pass .sketch-bar {
   pointer-events: auto;
+  background: linear-gradient(rgb(255 255 255 / 0.92), rgb(255 255 255 / 0.92)) padding-box, var(--frame-edge) border-box;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.08);
 }
+
+.sketch-layer.pass .draw-only {
+  display: none;
+}
+
 .sketch-layer.pass .sketch-dot {
   display: none;
 }
-/* ⌥ held while using the screen: the overlay has the mouse again, the current tool draws over your apps */
+
 .sketch-layer.pass.hold {
   pointer-events: auto;
   cursor: crosshair;
 }
+
 .sketch-layer.pass.hold[data-tool="pen"],
 .sketch-layer.pass.hold[data-tool="highlighter"],
 .sketch-layer.pass.hold[data-tool="laser"],
 .sketch-layer.pass.hold[data-tool="eraser"] {
   cursor: none;
 }
+
 .sketch-layer.pass.hold .sketch-dot {
   display: inline;
 }
+
 .sketch-passhint {
   display: none;
-  padding: 0 8px 0 2px;
-  font: 500 12px/1 var(--font);
+  padding: 0 6px 0 4px;
+  font: 500 11.5px/1 var(--font);
   color: rgb(0 0 0 / 0.45);
   white-space: nowrap;
 }
+
 .sketch-passhint b {
   font-weight: 600;
   color: var(--strong);
 }
-.sketch-layer.pass .sketch-passhint {
+
+.sketch-layer.pass:not(.hold) .sketch-passhint {
   display: block;
 }
+
 .sketch-layer[data-tool="text"] {
   cursor: text;
 }
+
 .sketch-layer[data-tool="select"] {
   cursor: default;
 }
+
 .sketch-layer.board[data-tool="hand"] {
   cursor: grab;
 }
+
 .sketch-layer[data-tool="eraser"],
 .sketch-layer[data-tool="pen"],
 .sketch-layer[data-tool="highlighter"],
 .sketch-layer[data-tool="laser"] {
-  cursor: none; /* the dot is the cursor */
+  cursor: none;
 }
+
 .sketch-svg {
   position: absolute;
   inset: 0;
@@ -115,25 +140,31 @@
   overflow: visible;
   pointer-events: none;
 }
+
 .sketch-stroke path {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.sketch-stroke path[fill="none"] {
-  /* a light halo and a soft shadow, so the ink reads on light and dark screens */
+
+.sketch-stroke path[fill="none"],
+.sketch-stroke .sketch-pen {
   filter: drop-shadow(0 0 1.2px rgb(255 255 255 / 0.7)) drop-shadow(0 0.5px 1px rgb(0 0 0 / 0.35));
 }
+
 .sketch-stroke.sketch-highlighter {
   opacity: 0.36;
 }
+
 .sketch-stroke.sketch-highlighter path {
   filter: none;
 }
+
 .sketch-laser path {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
 .sketch-text {
   font-family: var(--hand);
   paint-order: stroke;
@@ -141,6 +172,7 @@
   stroke-width: 5px;
   stroke-linejoin: round;
 }
+
 .sketch-edit {
   position: absolute;
   min-width: 4px;
@@ -153,11 +185,10 @@
   cursor: text;
   -webkit-user-select: text;
   user-select: text;
-  /* the same white halo the finished text gets */
   -webkit-text-stroke: 0;
   text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff;
 }
-/* The board: warm paper with a dot grid that pans and zooms with the camera (sketch/index.ts sets size and position) */
+
 .sketch-paper {
   position: absolute;
   inset: 0;
@@ -165,51 +196,60 @@
   background-color: #fbfaf7;
   background-image: radial-gradient(circle, rgb(0 0 0 / 0.13) 1px, transparent 1.3px);
 }
+
 .sketch-layer.board .sketch-paper {
   display: block;
   animation: sketch-paper-in 200ms var(--ease-out);
 }
+
 @keyframes sketch-paper-in {
   from {
     opacity: 0;
   }
 }
-/* on paper the ink needs no halo */
-.sketch-layer.board .sketch-stroke path {
+
+.sketch-layer.board .sketch-stroke path,
+.sketch-layer.board .sketch-stroke .sketch-pen {
   filter: none;
 }
+
 .sketch-layer.board .sketch-text {
   stroke: none;
 }
+
 .sketch-layer.board .sketch-edit {
   text-shadow: none;
 }
+
 .sketch-image {
   filter: drop-shadow(0 10px 28px rgb(0 0 0 / 0.16)) drop-shadow(0 1px 3px rgb(0 0 0 / 0.14));
 }
-/* Selection: one blue box, white square handles, a faint box per shape when there are several */
+
 .sketch-ui .sel {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.5;
 }
+
 .sketch-ui .ghost {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1;
   opacity: 0.45;
 }
+
 .sketch-ui .handle {
   fill: #fff;
   stroke: var(--accent);
   stroke-width: 1.5;
 }
+
 .sketch-ui .marquee {
   fill: rgb(25 113 194 / 0.07);
   stroke: var(--accent);
   stroke-width: 1;
 }
-/* F: a soft flash, the screen has been taken */
+
 .sketch-layer.shutter::after {
   content: "";
   position: absolute;
@@ -218,6 +258,7 @@
   pointer-events: none;
   animation: sketch-shutter 320ms var(--ease-out) forwards;
 }
+
 @keyframes sketch-shutter {
   from {
     opacity: 0.55;
@@ -226,6 +267,7 @@
     opacity: 0;
   }
 }
+
 .sketch-hint {
   position: absolute;
   left: 50%;
@@ -237,13 +279,16 @@
   text-align: center;
   pointer-events: none;
 }
+
 .sketch-hint b {
   font-weight: 600;
   color: var(--fg-2);
 }
+
 .sketch-layer.board .sketch-hint.show {
   display: block;
 }
+
 .sketch-zoom {
   position: absolute;
   left: 16px;
@@ -262,15 +307,19 @@
   cursor: default;
   transition: transform 120ms var(--ease-out);
 }
+
 .sketch-zoom:active {
   transform: scale(0.96);
 }
+
 .sketch-layer.board .sketch-zoom {
   display: block;
 }
+
 .sketch-layer.pass .sketch-zoom {
   display: none;
 }
+
 .sketch-toast {
   position: absolute;
   left: 50%;
@@ -289,13 +338,16 @@
   transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
   pointer-events: none;
 }
+
 .sketch-toast.show {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
 .sketch-toast.show.actionable {
   pointer-events: auto;
 }
+
 .sketch-toast button {
   flex-shrink: 0;
   padding: 4px 10px;
@@ -305,35 +357,40 @@
   font: 600 12px/1.2 var(--font);
   transition: background-color 120ms ease, transform 120ms var(--ease-out);
 }
+
 .sketch-toast button:hover {
   background: rgb(255 255 255 / 0.26);
 }
+
 .sketch-toast button:active {
   transform: scale(0.95);
 }
+
 .sketch-dot {
   pointer-events: none;
   stroke: #fff;
   stroke-width: 1.5;
   filter: drop-shadow(0 0.5px 1.5px rgb(0 0 0 / 0.45));
 }
+
 .sketch-layer[data-tool="eraser"] .sketch-dot {
   stroke: rgb(0 0 0 / 0.55);
   stroke-width: 1.2;
 }
+
 .sketch-layer[data-tool="highlighter"] .sketch-dot {
   stroke: rgb(0 0 0 / 0.25);
   stroke-width: 1;
   fill-opacity: 0.42;
   filter: none;
 }
+
 .sketch-layer[data-tool="laser"] .sketch-dot {
   stroke: #fff;
   stroke-width: 1.6;
   filter: drop-shadow(0 0 5px currentColor);
 }
 
-/* The toolbar: one small window at the top, like Excalidraw's, in heycanvas paper */
 .sketch-bar {
   position: absolute;
   left: 50%;
@@ -357,12 +414,15 @@
     transform: translate(-50%, -4px) scale(0.97);
   }
 }
+
 .sketch-bar::-webkit-scrollbar {
   display: none;
 }
+
 .sketch-bar > * {
   flex-shrink: 0;
 }
+
 .sketch-layer.bare .sketch-bar,
 .sketch-layer.inactive .sketch-bar,
 .sketch-layer.inactive .sketch-zoom {
@@ -370,9 +430,11 @@
   transform: translate(-50%, -6px) scale(0.97);
   pointer-events: none;
 }
+
 .sketch-layer.inactive .sketch-dot {
   display: none;
 }
+
 .sketch-bar button {
   position: relative;
   display: grid;
@@ -385,11 +447,18 @@
   background: none;
   color: rgb(0 0 0 / 0.62);
   cursor: default;
-  transition: background-color 120ms ease, transform 120ms var(--ease-out);
+  transition: background-color 120ms ease, opacity 120ms ease, transform 120ms var(--ease-out);
 }
+
+.sketch-bar button:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
 .sketch-bar button:focus-visible {
   outline: none;
 }
+
 @media (hover: hover) and (pointer: fine) {
   .sketch-bar button:hover {
     background: var(--hush);
@@ -399,13 +468,92 @@
     color: var(--danger);
   }
 }
+
 .sketch-bar button:active {
   transform: scale(0.95);
 }
+
 .sketch-bar button.active {
   background: var(--mark);
   color: var(--strong);
 }
+
+.sketch-bar .sketch-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: 32px;
+  margin: 0 2px;
+  padding: 0 9px 0 10px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.055);
+  color: var(--strong);
+  font: 600 12.5px/1 var(--font);
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sketch-bar .sketch-mode:hover {
+    background: rgb(0 0 0 / 0.1);
+  }
+}
+
+.sketch-bar .sketch-mode.drawing {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 1px 3px rgb(31 63 209 / 0.35);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sketch-bar .sketch-mode.drawing:hover {
+    background: var(--brand-hover);
+  }
+}
+
+.sketch-mode-dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.28);
+  flex-shrink: 0;
+}
+
+.sketch-mode-pen {
+  display: inline-flex;
+  align-items: center;
+  color: var(--brand);
+}
+
+.sketch-mode-pen svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sketch-mode.drawing .sketch-mode-dot {
+  display: inline-block;
+}
+
+.sketch-mode.drawing .sketch-mode-pen {
+  display: none;
+}
+
+.sketch-mode-key {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.07);
+  color: rgb(0 0 0 / 0.55);
+  font: 600 10px/1.1 var(--font);
+}
+
+.sketch-mode.drawing .sketch-mode-key {
+  background: rgb(255 255 255 / 0.2);
+  color: #fff;
+}
+
 .sketch-bar button i {
   position: absolute;
   right: 3px;
@@ -414,9 +562,11 @@
   font-style: normal;
   color: rgb(0 0 0 / 0.35);
 }
+
 .sketch-bar .swatch {
   width: 28px;
 }
+
 .sketch-bar .swatch span {
   width: 16px;
   height: 16px;
@@ -424,51 +574,47 @@
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
   transition: transform 120ms var(--ease-out);
 }
+
 .sketch-bar .swatch.active {
   background: none;
 }
+
 .sketch-bar .swatch.active span {
   color: rgb(0 0 0 / 0.55);
   transform: scale(1.1);
   box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px currentColor;
 }
+
 .sketch-bar .weight-btn {
   width: 34px;
 }
+
 .sketch-bar .weight-line {
   width: 16px;
   border-radius: 99px;
   background: currentColor;
   transition: height 120ms var(--ease-out);
 }
+
 .sketch-sep {
   width: 1px;
   height: 20px;
   margin: 0 5px;
   background: var(--rule);
 }
-/* on a web page (the website's "draw on this page") the toolbar sits at the bottom, clear of the page's header */
-.sketch-layer.page .sketch-bar {
-  top: auto;
-  bottom: 20px;
-}
-/* on a web page (the website's "draw on this page") there's no board or native scroll tracker */
-.sketch-layer.page .sketch-bar [data-act="board"],
-.sketch-layer.page .sketch-bar [data-act="freeze"],
-.sketch-layer.page .sketch-bar [data-act="follow"],
-.sketch-layer.board .sketch-bar [data-act="follow"] {
-  display: none;
-}
-/* the hand only means something on the board */
+
 .sketch-layer:not(.board) .sketch-bar [data-tool="hand"] {
   display: none;
 }
+
 @media (prefers-reduced-motion: reduce) {
   .sketch-bar,
   .sketch-toast,
   .sketch-bar .weight-line {
     transition: opacity 150ms linear;
   }
+  .sketch-layer.on:not(.pass):not(.board)::before,
+  .sketch-layer.pass.hold::before,
   .sketch-layer.board .sketch-paper,
   .sketch-layer.shutter::after {
     animation: none;

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { freehandPath } from "../src/sketch/render";
 import {
   bounds,
   CLIP_MARK,
@@ -106,15 +107,28 @@ describe("camera", () => {
 });
 
 describe("history", () => {
-  test("undo, redo, and a new change drops the redo", () => {
+  test("undo, redo, canUndo/canRedo, and a new change drops the redo", () => {
     const h = new History<number>();
+    expect(h.canUndo).toBe(false);
+    expect(h.canRedo).toBe(false);
     h.push(1);
     h.push(2);
+    expect(h.canUndo).toBe(true);
     expect(h.undo(3)).toBe(2);
+    expect(h.canRedo).toBe(true);
     expect(h.redo(2)).toBe(3);
     expect(h.undo(3)).toBe(2);
     h.push(2);
+    expect(h.canRedo).toBe(false);
     expect(h.redo(5)).toBeUndefined();
+  });
+
+  test("freehandPath produces closed tapered outline for strokes and dot for single point", () => {
+    expect(freehandPath([], 3.2)).toBe("");
+    expect(freehandPath([[10, 20]], 3.2)).toContain("a");
+    const d = freehandPath([[0, 0], [10, 4], [25, 12], [45, 18]], 3.2);
+    expect(d.startsWith("M")).toBe(true);
+    expect(d.endsWith("Z")).toBe(true);
   });
 });
 

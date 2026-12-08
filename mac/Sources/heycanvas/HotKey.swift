@@ -1,7 +1,6 @@
 import AppKit
 import Carbon
 
-/// A system-wide shortcut (Carbon RegisterEventHotKey: works in every app and needs no permission).
 final class HotKey {
     private static var handlers: [UInt32: () -> Void] = [:]
     private static var installed = false
@@ -10,14 +9,13 @@ final class HotKey {
     private var ref: EventHotKeyRef?
     let registered: Bool
 
-    /// keyCode: a kVK_ constant; modifiers: Carbon flags (cmdKey, optionKey, controlKey, shiftKey).
     init(keyCode: Int, modifiers: Int, handler: @escaping () -> Void) {
         Self.installOnce()
         let id = Self.nextId
         Self.nextId += 1
         self.id = id
         Self.handlers[id] = handler
-        let hotKeyId = EventHotKeyID(signature: OSType(0x6863_7673), id: id)  // 'hcvs'
+        let hotKeyId = EventHotKeyID(signature: OSType(0x6863_7673), id: id)
         let status = RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), hotKeyId, GetApplicationEventTarget(), 0, &ref)
         registered = status == noErr
         if !registered { Log.write("hotkey \(keyCode) not registered (\(status)): another app may use it") }
@@ -41,8 +39,6 @@ final class HotKey {
     }
 }
 
-/// Detects a crisp double-tap of ⌥ (Option) across every app with zero Accessibility permission.
-/// Cancels automatically if any other modifier, key press (like ⌥← or ⌥D), mouse click, or long hold occurs.
 final class DoubleTapOption {
     private let handler: () -> Void
     private var timer: Timer?

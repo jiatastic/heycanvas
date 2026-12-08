@@ -1,13 +1,4 @@
 #!/bin/bash
-# One-time: create a self-signed code-signing identity in a project-local keychain.
-#
-# Why: macOS ties the Screen Recording permission to the app's signature. Ad-hoc
-# signatures change on every build, so you'd re-grant permission after each rebuild.
-# A stable (even self-signed) identity keeps the grant across rebuilds.
-#
-# The identity lives in .signing/dev.keychain-db (gitignored) with a fixed password,
-# so builds never prompt and your login keychain is untouched.
-# Undo: rm -rf .signing
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -35,7 +26,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 rm -f "$KEYCHAIN"
 security create-keychain -p "$PASS" "$KEYCHAIN"
-security set-keychain-settings "$KEYCHAIN"  # never auto-lock
+security set-keychain-settings "$KEYCHAIN"
 security unlock-keychain -p "$PASS" "$KEYCHAIN"
 security import "$TMP/id.p12" -k "$KEYCHAIN" -P canvas -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KEYCHAIN" >/dev/null

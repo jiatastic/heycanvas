@@ -1,5 +1,4 @@
 #!/bin/bash
-# Build heycanvas.app and package a drag-to-Applications DMG at build/heycanvas.dmg.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"

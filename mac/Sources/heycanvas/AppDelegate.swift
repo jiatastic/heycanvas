@@ -1,8 +1,7 @@
 import AppKit
 import Carbon
+import ServiceManagement
 
-/// heycanvas: a menu bar app that turns the screen into a canvas.
-/// ⌥D draws on the screen; ⌃1 highlights the cursor, ⌃2 turns on spotlight, ⌃3 opens the zoom loupe.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var overlay: OverlayController!
@@ -14,8 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var spotlightItem: NSMenuItem!
     private var zoomItem: NSMenuItem!
     private var offAllItem: NSMenuItem!
+    private var launchAtLoginItem: NSMenuItem!
 
-    /// Global shortcuts: Double-tap ⌥ or ⌥D draw; ⌃1 cursor halo, ⌃2 spotlight, ⌃3 zoom loupe.
     private var drawKey: HotKey?
     private var doubleTapOption: DoubleTapOption?
     private var haloKey: HotKey?
@@ -40,16 +39,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         setUpStatusItem()
 
-        // Screen Recording is the only permission: freezing the screen, exporting a picture, and the zoom loupe need it.
-        // Ask once, up front; later a failed capture says how to turn it on.
         let asked = "askedScreenRecording"
         if !CGPreflightScreenCaptureAccess(), !UserDefaults.standard.bool(forKey: asked) {
             UserDefaults.standard.set(true, forKey: asked)
             CGRequestScreenCaptureAccess()
         }
     }
-
-    // MARK: - Menu
 
     private func setUpStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -96,6 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menu.addItem(.separator())
+        launchAtLoginItem = menu.addItem(withTitle: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        launchAtLoginItem.target = self
         menu.addItem(withTitle: "Open Pictures Folder", action: #selector(openPictures), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Screen Recording Permission…", action: #selector(openScreenRecording), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -105,7 +102,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func toggleDrawingFromMenu() {
-        // Let the menu close first, or it keeps the keyboard.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.overlay.setDrawMode(self.overlay.drawing ? "off" : "draw") }
     }
 
@@ -127,6 +123,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func turnAllOffFromMenu() {
         presenter.turnAllOff()
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+                Log.write("launch at login disabled")
+            } else {
+                try SMAppService.mainApp.register()
+                Log.write("launch at login enabled")
+            }
+        } catch {
+            Log.write("launch at login toggle failed: \(error.localizedDescription)")
+        }
     }
 
     @objc private func openPictures() {
@@ -152,5 +162,6 @@ extension AppDelegate: NSMenuDelegate {
         spotlightItem.state = presenter.spotlightOn ? .on : .off
         zoomItem.state = presenter.zoomOn ? .on : .off
         offAllItem.isHidden = !presenter.anyActive
+        launchAtLoginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 }

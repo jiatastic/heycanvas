@@ -1,15 +1,9 @@
+import { getStroke } from "perfect-freehand";
 import rough from "roughjs";
 import { strokeWidth, type Pt, type Shape } from "./scene";
 
-/**
- * Draws a scene into an SVG group, Excalidraw-style (rough.js, seeded so a shape looks the same every time it's
- * redrawn). Each shape is drawn around its own origin inside a translated <g>, so moving only rewrites a transform;
- * a shape is redrawn only when something other than its position changed.
- */
-
 const SVG = "http://www.w3.org/2000/svg";
 export const TEXT_LINE = 1.25;
-/** Baseline of line i of a text shape, from its top. */
 export const baseline = (size: number, i: number) => size * TEXT_LINE * i + size * (TEXT_LINE / 2 + 0.36);
 
 export class Renderer {
@@ -54,10 +48,9 @@ export class Renderer {
     switch (s.type) {
       case "pen": {
         const path = document.createElementNS(SVG, "path");
-        path.setAttribute("fill", "none");
-        path.setAttribute("stroke", s.color);
-        path.setAttribute("stroke-width", String(strokeWidth(s) + 0.6));
-        path.setAttribute("d", smooth(s.points));
+        path.classList.add("sketch-pen");
+        path.setAttribute("fill", s.color);
+        path.setAttribute("d", freehandPath(s.points, strokeWidth(s)));
         g.append(path);
         break;
       }
@@ -122,8 +115,6 @@ function tint(hex: string, alpha: number) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** The hand-drawn strokes of a rectangle, ellipse, line or arrow, around the shape's origin. Shared by the screen
- * (SVG) and export (canvas), and seeded, so both draw exactly the same wobble. */
 export function roughShapes(s: Shape): Drawable[] {
   const sw = strokeWidth(s);
   const fill = (s.type === "rect" || s.type === "ellipse") && s.fill ? { fill: tint(s.color, 0.18), fillStyle: "solid" as const } : {};
@@ -154,7 +145,6 @@ export function roughShapes(s: Shape): Drawable[] {
   }
 }
 
-/** Same drawing, ignoring where it is. Fields are compared by identity (moving keeps the same points array). */
 function sameLook(a: Shape, b: Shape) {
   const ka = Object.keys(a), kb = Object.keys(b);
   if (ka.length !== kb.length) return false;
@@ -162,7 +152,31 @@ function sameLook(a: Shape, b: Shape) {
   return true;
 }
 
-/** Quadratic curves through the midpoints of the samples: follows the hand without lag. */
+export function freehandPath(points: Pt[], width: number): string {
+  if (!points.length) return "";
+  if (points.length === 1) {
+    const [x, y] = points[0];
+    const r = Math.max(1.4, width * 0.56);
+    return `M${x - r} ${y} a${r} ${r} 0 1 0 ${r * 2} 0 a${r} ${r} 0 1 0 ${-r * 2} 0`;
+  }
+  const stroke = getStroke(points, {
+    size: width * 1.45,
+    thinning: 0.42,
+    smoothing: 0.55,
+    streamline: 0.45,
+    simulatePressure: true,
+    last: true,
+  });
+  if (!stroke.length) return "";
+  let d = `M${stroke[0][0].toFixed(1)} ${stroke[0][1].toFixed(1)}`;
+  for (let i = 0; i < stroke.length; i++) {
+    const [x0, y0] = stroke[i];
+    const [x1, y1] = stroke[(i + 1) % stroke.length];
+    d += ` Q${x0.toFixed(1)} ${y0.toFixed(1)} ${((x0 + x1) / 2).toFixed(1)} ${((y0 + y1) / 2).toFixed(1)}`;
+  }
+  return `${d} Z`;
+}
+
 export function smooth(pts: Pt[]) {
   if (!pts.length) return "";
   if (pts.length === 1) return `M${pts[0][0]} ${pts[0][1]} l0.01 0`;

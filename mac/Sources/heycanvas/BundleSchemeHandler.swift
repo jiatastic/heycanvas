@@ -1,8 +1,6 @@
 import Foundation
 import WebKit
 
-/// Serves the built web UI from the app bundle as heycanvas-app://app/…
-/// (file:// would block ES modules and Excalidraw's font loading.)
 final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
     private let root: URL
 

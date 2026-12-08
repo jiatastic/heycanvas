@@ -1,11 +1,6 @@
 import rough from "roughjs";
-import { baseline, HIGHLIGHT_ALPHA, roughShapes, smooth } from "./render";
+import { baseline, freehandPath, HIGHLIGHT_ALPHA, roughShapes, smooth } from "./render";
 import { strokeWidth, type Bounds, type Shape } from "./scene";
-
-/**
- * Shapes to a PNG, drawn on a canvas with the same strokes as the screen (the rough.js drawables are shared and
- * seeded). Text uses the page's own loaded hand font, so it looks the same too.
- */
 
 const loadImage = (src: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
@@ -16,17 +11,11 @@ const loadImage = (src: string) =>
   });
 
 export type ExportOptions = {
-  /** The part of the world to export. */
   box: Bounds;
-  /** Pixels per world unit (devicePixelRatio for a sharp picture); capped so the canvas stays drawable. */
   scale: number;
-  /** A flat colour behind everything. */
   background?: string;
-  /** A picture stretched over the whole box first (the screenshot, when exporting the screen layer). */
   under?: string;
-  /** A white halo around text, as on the screen layer. */
   halo?: boolean;
-  /** CSS font-family for text. */
   font: string;
 };
 
@@ -50,9 +39,8 @@ export async function renderPNG(shapes: readonly Shape[], assets: ReadonlyMap<st
     ctx.lineJoin = "round";
     switch (s.type) {
       case "pen":
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = strokeWidth(s) + 0.6;
-        ctx.stroke(new Path2D(smooth(s.points)));
+        ctx.fillStyle = s.color;
+        ctx.fill(new Path2D(freehandPath(s.points, strokeWidth(s))));
         break;
       case "highlighter":
         ctx.save();

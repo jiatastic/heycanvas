@@ -1,17 +1,8 @@
-/**
- * The drawing's data: shapes as plain JSON in world coordinates, a camera, undo history, and the geometry the tools
- * need (bounds, hit testing, moving, resizing). No DOM here, so it is all testable; render.ts draws it, index.ts
- * drives it. Shapes are immutable: every change makes a new object, so a snapshot of the array is an undo step and
- * the renderer can tell what changed by identity.
- */
-
 export type Pt = [number, number];
 export type Bounds = { x: number; y: number; w: number; h: number };
-/** screen = world * z + (x, y) */
 export type Camera = { x: number; y: number; z: number };
 
 type Common = { id: string; x: number; y: number; color: string; seed: number; width?: number };
-/** pen / highlighter / line / arrow: points relative to (x, y). rect / ellipse / image / text: (x, y) is the top-left. */
 export type Shape =
   | (Common & { type: "pen" | "highlighter"; points: Pt[] })
   | (Common & { type: "line" | "arrow"; points: Pt[] })
@@ -30,8 +21,6 @@ export const MAX_ZOOM = 8;
 export function strokeWidth(s: Shape): number {
   return s.width ?? (s.type === "highlighter" ? HIGHLIGHT_STROKE : STROKE);
 }
-
-// ---------- geometry ----------
 
 export function bounds(s: Shape): Bounds {
   if ("points" in s) {
@@ -79,10 +68,6 @@ function distToSegment([px, py]: Pt, [ax, ay]: Pt, [bx, by]: Pt) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-/**
- * Is world point p on the shape, within tol? Strokes and outlines count, not the empty inside of a rectangle or an
- * ellipse (so you can grab what's under it), unless `solid` (e.g. it's already selected). Text and pictures are solid.
- */
 export function hitTest(s: Shape, p: Pt, tol: number, solid = false): boolean {
   const b = bounds(s);
   const reach = tol + strokeWidth(s) / 2;
@@ -112,7 +97,6 @@ export function hitTest(s: Shape, p: Pt, tol: number, solid = false): boolean {
   }
 }
 
-/** The topmost shape at p (selected shapes count as solid). */
 export function topHit(shapes: readonly Shape[], p: Pt, tol: number, selected: ReadonlySet<string> = new Set()) {
   for (let i = shapes.length - 1; i >= 0; i--) if (hitTest(shapes[i], p, tol, selected.has(shapes[i].id))) return shapes[i];
   return undefined;
@@ -122,7 +106,6 @@ export function translate<S extends Shape>(s: S, dx: number, dy: number): S {
   return { ...s, x: s.x + dx, y: s.y + dy };
 }
 
-/** Map a shape from one box to another (resizing a selection). Text keeps its proportions and scales its size. */
 export function transform(s: Shape, from: Bounds, to: Bounds): Shape {
   const sx = from.w ? to.w / from.w : 1, sy = from.h ? to.h / from.h : 1;
   const x = to.x + (s.x - from.x) * sx, y = to.y + (s.y - from.y) * sy;
@@ -141,7 +124,6 @@ export function transform(s: Shape, from: Bounds, to: Bounds): Shape {
   }
 }
 
-/** A line or arrow's two ends in world coordinates. */
 export function ends(s: Shape & { points: Pt[] }): [Pt, Pt] {
   const a = s.points[0], b = s.points[s.points.length - 1];
   return [[s.x + a[0], s.y + a[1]], [s.x + b[0], s.y + b[1]]];
@@ -150,8 +132,6 @@ export function ends(s: Shape & { points: Pt[] }): [Pt, Pt] {
 export function withEnds<S extends Shape & { points: Pt[] }>(s: S, a: Pt, b: Pt): S {
   return { ...s, x: a[0], y: a[1], points: [[0, 0], [b[0] - a[0], b[1] - a[1]]] };
 }
-
-// ---------- resizing ----------
 
 export type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 export const CORNERS: Handle[] = ["nw", "ne", "se", "sw"];
@@ -165,7 +145,6 @@ export function handlePoint(b: Bounds, h: Handle): Pt {
 
 const MIN_SIZE = 2;
 
-/** Drag handle h of box b to p. lock keeps the proportions (⇧, or text and pictures). */
 export function resizeBounds(b: Bounds, h: Handle, [px, py]: Pt, lock: boolean): Bounds {
   let x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h;
   if (h.includes("w")) x0 = Math.min(px, x1 - MIN_SIZE);
@@ -177,13 +156,11 @@ export function resizeBounds(b: Bounds, h: Handle, [px, py]: Pt, lock: boolean):
   const sx = (x1 - x0) / b.w, sy = (y1 - y0) / b.h;
   const k = h === "n" || h === "s" ? sy : h === "e" || h === "w" ? sx : Math.max(sx, sy);
   const w = b.w * k, hh = b.h * k;
-  // the opposite side (or corner) stays put; an edge handle grows the other axis from the middle
   const x = h.includes("w") ? b.x + b.w - w : h.includes("e") ? b.x : b.x + (b.w - w) / 2;
   const y = h.includes("n") ? b.y + b.h - hh : h.includes("s") ? b.y : b.y + (b.h - hh) / 2;
   return { x, y, w, h: hh };
 }
 
-/** ⇧ while drawing: lines and arrows snap to 15°, rectangles and ellipses become squares and circles. */
 export function constrain(kind: "box" | "line", a: Pt, b: Pt): Pt {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   if (kind === "box") {
@@ -195,32 +172,33 @@ export function constrain(kind: "box" | "line", a: Pt, b: Pt): Pt {
   return [a[0] + Math.cos(ang) * len, a[1] + Math.sin(ang) * len];
 }
 
-// ---------- camera ----------
-
 export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 export const toWorld = (c: Camera, [x, y]: Pt): Pt => [(x - c.x) / c.z, (y - c.y) / c.z];
 export const toScreen = (c: Camera, [x, y]: Pt): Pt => [x * c.z + c.x, y * c.z + c.y];
 
-/** Zoom to z keeping the world point under screen point p where it is. */
 export function zoomAt(c: Camera, p: Pt, z: number): Camera {
   const nz = clampZoom(z);
   return { z: nz, x: p[0] - ((p[0] - c.x) * nz) / c.z, y: p[1] - ((p[1] - c.y) * nz) / c.z };
 }
 
-/** A camera that centres box b in a vw×vh view, at most maxZ, leaving pad px around it. */
 export function fitCamera(b: Bounds, vw: number, vh: number, pad: number, maxZ = 1): Camera {
   const z = clampZoom(Math.min(maxZ, (vw - pad * 2) / Math.max(1, b.w), (vh - pad * 2) / Math.max(1, b.h)));
   return { z, x: vw / 2 - (b.x + b.w / 2) * z, y: vh / 2 - (b.y + b.h / 2) * z };
 }
-
-// ---------- undo ----------
 
 export class History<T> {
   private past: T[] = [];
   private future: T[] = [];
   constructor(private limit = 200) {}
 
-  /** Remember the state before a change. */
+  get canUndo() {
+    return this.past.length > 0;
+  }
+
+  get canRedo() {
+    return this.future.length > 0;
+  }
+
   push(before: T) {
     this.past.push(before);
     if (this.past.length > this.limit) this.past.shift();
@@ -241,8 +219,6 @@ export class History<T> {
     this.future = [];
   }
 }
-
-// ---------- the clipboard (pasteboard text is untrusted: rebuild every shape field by field) ----------
 
 export const CLIP_MARK = "heycanvas/shapes@1\n";
 
@@ -296,7 +272,6 @@ export function sanitize(raw: unknown): Shape | null {
   }
 }
 
-/** Shapes copied from heycanvas (ours or another board), or null if the text is something else. */
 export function parseClip(text: string): { shapes: Shape[]; assets: Map<string, string> } | null {
   if (!text.startsWith(CLIP_MARK)) return null;
   try {

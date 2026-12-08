@@ -4,13 +4,13 @@
 
 ### Stop saying *"no, the other button."*
 
-**The open-source screen pen, scroll-locked annotator, infinite board, and presenter toolkit for macOS.**
+**The open-source screen pen, infinite board, and presenter toolkit for macOS.**
 
-[![Download v0.1.1](https://img.shields.io/badge/Download-heycanvas.dmg-1f3fd1?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/jiatastic/heycanvas/releases/latest)
+[![Download v0.1.2](https://img.shields.io/badge/Download-heycanvas.dmg-1f3fd1?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/jiatastic/heycanvas/releases/latest)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111111?style=for-the-badge)](https://github.com/jiatastic/heycanvas/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge)](LICENSE)
 
-*Draw over any app (**Double-tap `⌥`** or `⌥D`). Keep scrolling — your ink stays glued to the page (`G`) and auto-hides when you switch apps or browser tabs.<br/>Freeze screens onto an infinite board (`F`). Present with a laser (`K`), cursor halo (`⌃1`), spotlight (`⌃2`), and live 60fps zoom loupe (`⌃3`).*
+*Draw over any app (**Double-tap `⌥`** or `⌥D`). Your ink auto-hides when you switch apps, Spaces, or browser tabs and reappears when you come back.<br/>Freeze screens onto an infinite board (`F`). Present with a laser (`K`), cursor halo (`⌃1`), spotlight (`⌃2`), and live 60fps zoom loupe (`⌃3`).*
 
 ```bash
 brew install --cask --no-quarantine jiatastic/tap/heycanvas
@@ -18,7 +18,7 @@ brew install --cask --no-quarantine jiatastic/tap/heycanvas
 
 <br/>
 
-<img src="assets/demo.gif" alt="heycanvas 5-act demo: hand-drawn annotations, scroll-locked ink following code, auto-fading laser, cursor halo & spotlight, live 2.5x zoom loupe, and freezing onto an infinite board" width="100%" />
+<img src="assets/demo.gif" alt="heycanvas demo: hand-drawn annotations, auto-fading laser, cursor halo & spotlight, live 2.5x zoom loupe, and freezing onto an infinite board" width="100%" />
 
 </div>
 
@@ -28,7 +28,7 @@ brew install --cask --no-quarantine jiatastic/tap/heycanvas
 
 Explaining something on a computer shouldn't take a screenshot, a second app, three arrows, and a 10-minute call that could have been a circle.
 
-Existing screen-drawing tools cost $15, freeze your workflow until you clear the screen, detach the moment you scroll a page, and throw away everything you drew the second you're done.
+Existing screen-drawing tools cost $15, freeze your workflow until you clear the screen, stay awkwardly stuck across every app you switch to, and throw away everything you drew the second you're done.
 
 **heycanvas gives you a pen directly on your Mac — for free.**
 
@@ -38,8 +38,8 @@ Existing screen-drawing tools cost $15, freeze your workflow until you clear the
 
 ```mermaid
 flowchart LR
-    A["⌥⌥ / ⌥D Draw on Screen<br/>Pen · Highlighter · Laser · Shapes · Text"] --> B["Esc Keep Working<br/>Hold ⌥ anytime to add ink"]
-    B --> C["G Vision Scroll-Lock<br/>Ink moves with scrolling pages & windows"]
+    A["⌥⌥ / ⌥D Draw on Screen<br/>Pen · Highlighter · Laser · Shapes · Text"] --> B["Esc Keep Working<br/>Compact pill · Hold ⌥ anytime to draw"]
+    B --> C["Auto-Hide per App & Tab<br/>Hides on switch, restores when you return"]
     A --> D["F Freeze to Board<br/>Screen + ink land on an infinite canvas"]
     A --> E["⌘S Export PNG<br/>Saves to ~/Pictures & copies to clipboard"]
     F["⌃1 Halo · ⌃2 Spotlight · ⌃3 Zoom<br/>Native 60fps presenter tools anytime"]
@@ -73,7 +73,6 @@ flowchart LR
 | Price | **Free & Open Source (MIT)** | $14.99 | Built-in |
 | Draw over any app & full-screen Space | ✅ | ✅ | ❌ |
 | Keep clicking & typing while ink stays (`Esc` + hold `⌥`) | ✅ | ✅ | ❌ |
-| **Annotations follow scrolling pages & dragged windows (`G`)** | ✅ *(60fps Apple Vision)* | ❌ | ❌ |
 | **Auto-hide & restore drawings per app / window / browser tab** | ✅ | ❌ | ❌ |
 | **Freeze screens onto a persistent infinite board (`F`)** | ✅ | ❌ *(single blank board)* | ❌ |
 | **Editable vector shapes** (select, resize, recolor, paste, 200× undo) | ✅ | Limited | ❌ |
@@ -163,7 +162,6 @@ bun run dev:web   # open http://localhost:5173/?draw
 | `E` | Eraser |
 | `1` – `4` | Ink colors: blue, black, red, highlighter yellow *(also recolors selection)* |
 | `[` / `]` | Stroke weight: Fine / Medium / Bold *(also updates selection)* |
-| `G` | Toggle **Follow Scroll** *(Apple Vision pixel tracking on screen layer)* |
 | `F` / `B` | **Freeze** screen onto board / toggle **Board** view |
 | `H` / `Space`-drag | Pan on board · pinch or `⌘±` zoom · `⇧1` fit all · `⇧2` fit selection · `⇧0` 100% |
 | `⌘S` / `⌘⇧C` | Save PNG to `~/Pictures/heycanvas` & copy / Copy PNG only |
@@ -179,7 +177,7 @@ bun run dev:web   # open http://localhost:5173/?draw
 ## Privacy & Permissions
 
 - **100% local.** No account, no cloud sync, no analytics.
-- **Screen Recording** is the only optional macOS permission — used strictly on-device for **Freeze (`F`)**, **Export (`⌘S`)**, **Zoom Loupe (`⌃3`)**, and **Vision Scroll-Lock (`G`)**. Drawing, laser pointer, cursor halo, spotlight, and wheel-fallback scroll tracking all work without it.
+- **Screen Recording** is the only optional macOS permission — used strictly on-device for **Freeze (`F`)**, **Export (`⌘S`)**, and **Zoom Loupe (`⌃3`)**. Drawing, laser pointer, cursor halo, spotlight, and per-app auto-hide all work without it.
 - Data lives on your disk:
   - Infinite board: `~/Library/Application Support/heycanvas/board.json`
   - Exported PNGs: `~/Pictures/heycanvas/`
@@ -191,10 +189,9 @@ bun run dev:web   # open http://localhost:5173/?draw
 
 ```text
 mac/      Native Swift shell (macOS 14+)
-          ├── OverlayController.swift    Multi-display click-through WKWebView panels
+          ├── OverlayController.swift    Multi-display click-through WKWebView panels & per-app/tab contexts
           ├── PresenterController.swift  CoreAnimation cursor halo, spotlight, zero-copy SCStream loupe
-          ├── ScrollTracker.swift        Apple Vision pixel-lock tracking + scroll-wheel fallback
-          └── HotKey.swift               Zero-permission Carbon global shortcuts
+          └── HotKey.swift               Zero-permission Carbon shortcuts & Double-tap ⌥ detector
 web/      TypeScript drawing engine (~95% platform-agnostic)
           └── src/sketch/                Immutable scene model, rough.js SVG renderer, PNG exporter
 shared/   Bundled handwriting fonts (Excalifont + Xiaolai, OFL-1.1)

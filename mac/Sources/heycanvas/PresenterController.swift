@@ -6,23 +6,16 @@ import IOSurface
 import QuartzCore
 import ScreenCaptureKit
 
-/// Pure native CoreAnimation overlay for one physical display. Always click-through, 0% idle CPU.
-/// Uses standard unflipped AppKit/CoreAnimation coordinates (bottom-left origin, matching NSEvent.mouseLocation
-/// and IOSurface contentsRect on macOS) so text, shapes, and live zoom frames all stay right-side up.
 private final class PresenterDisplayOverlay {
     let displayID: CGDirectDisplayID
     let panel: NSPanel
     private let rootView: NSView
     private let rootLayer: CALayer
 
-    // Spotlight: full-screen dimming layer with even-odd circular cutout + subtle rim.
     private let spotlightMask = CAShapeLayer()
     private let spotlightRim = CAShapeLayer()
-
-    // Cursor highlight: warm amber halo + crisp click ripples.
     private let haloLayer = CAShapeLayer()
 
-    // Zoom loupe: rounded floating lens backed by zero-copy SCStream IOSurface.
     private let loupeShadow = CALayer()
     private let loupeClip = CALayer()
     private let loupeImage = CALayer()
@@ -42,7 +35,6 @@ private final class PresenterDisplayOverlay {
         rootLayer.backgroundColor = NSColor.clear.cgColor
 
         panel = NSPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        // Below .popUpMenu so menu bar dropdowns and context menus always stay visible and clickable on top.
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -58,7 +50,6 @@ private final class PresenterDisplayOverlay {
     }
 
     private func setUpLayers(scale: CGFloat) {
-        // Spotlight dim + cutout
         spotlightMask.fillRule = .evenOdd
         spotlightMask.fillColor = NSColor(calibratedWhite: 0, alpha: 0.56).cgColor
         spotlightMask.opacity = 0
@@ -70,9 +61,8 @@ private final class PresenterDisplayOverlay {
         spotlightRim.opacity = 0
         rootLayer.addSublayer(spotlightRim)
 
-        // Cursor halo
-        let d: CGFloat = 44
-        haloLayer.bounds = CGRect(x: 0, y: 0, width: d, height: d)
+        let haloDiameter: CGFloat = 44
+        haloLayer.bounds = CGRect(x: 0, y: 0, width: haloDiameter, height: haloDiameter)
         haloLayer.path = CGPath(ellipseIn: haloLayer.bounds, transform: nil)
         haloLayer.fillColor = NSColor(calibratedRed: 0.96, green: 0.72, blue: 0.0, alpha: 0.22).cgColor
         haloLayer.strokeColor = NSColor(calibratedRed: 0.96, green: 0.72, blue: 0.0, alpha: 0.88).cgColor
@@ -84,10 +74,9 @@ private final class PresenterDisplayOverlay {
         haloLayer.isHidden = true
         rootLayer.addSublayer(haloLayer)
 
-        // Zoom loupe
-        let r: CGFloat = 22
+        let cornerRadius: CGFloat = 22
         loupeShadow.bounds = CGRect(origin: .zero, size: loupeSize)
-        loupeShadow.cornerRadius = r
+        loupeShadow.cornerRadius = cornerRadius
         loupeShadow.backgroundColor = NSColor(calibratedWhite: 0.08, alpha: 1).cgColor
         loupeShadow.shadowColor = NSColor.black.cgColor
         loupeShadow.shadowOpacity = 0.36
@@ -96,7 +85,7 @@ private final class PresenterDisplayOverlay {
         loupeShadow.isHidden = true
 
         loupeClip.frame = loupeShadow.bounds
-        loupeClip.cornerRadius = r
+        loupeClip.cornerRadius = cornerRadius
         loupeClip.masksToBounds = true
         loupeClip.borderWidth = 2
         loupeClip.borderColor = NSColor(calibratedWhite: 1, alpha: 0.92).cgColor
@@ -159,7 +148,6 @@ private final class PresenterDisplayOverlay {
 
         let bounds = rootLayer.bounds
 
-        // 1. Spotlight (dims all monitors; cuts a glowing hole on the display containing the cursor)
         if spotlightOn {
             let path = CGMutablePath()
             path.addRect(bounds)
@@ -179,7 +167,6 @@ private final class PresenterDisplayOverlay {
             spotlightRim.opacity = 0
         }
 
-        // 2. Cursor Highlight Halo
         if haloOn, let p = localCursor {
             haloLayer.isHidden = false
             haloLayer.position = p
@@ -187,7 +174,6 @@ private final class PresenterDisplayOverlay {
             haloLayer.isHidden = true
         }
 
-        // 3. Zoom Loupe (stays hidden until the first live frame arrives, and steps aside in the top menu bar strip)
         let inMenuBar = localCursor.map { $0.y > bounds.height - 32 } ?? false
         zoomVisible = zoomOn && !inMenuBar && localCursor != nil && bounds.width > 0 && bounds.height > 0
         if zoomVisible, let p = localCursor {
@@ -199,7 +185,6 @@ private final class PresenterDisplayOverlay {
             let cy = min(max(p.y, halfH + pad), bounds.height - halfH - pad)
             loupeShadow.position = CGPoint(x: cx, y: cy)
 
-            // Normalized crop rect in unflipped CALayer/IOSurface space (y=0 bottom, y=1 top), clamped to [0, 1].
             let srcW = min(1.0, (loupeSize.width / zoomLevel) / bounds.width)
             let srcH = min(1.0, (loupeSize.height / zoomLevel) / bounds.height)
             let nx = min(max(p.x / bounds.width - srcW / 2, 0), 1 - srcW)
@@ -285,7 +270,6 @@ private final class PresenterDisplayOverlay {
     }
 }
 
-/// Manages Cursor Highlight (⌃1), Spotlight (⌃2), and Screen Zoom Loupe (⌃3) across all connected displays.
 final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
     private(set) var haloOn = false
     private(set) var spotlightOn = false
@@ -293,7 +277,7 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
 
     private var spotlightRadius: CGFloat = 125
     private let zoomLevels: [CGFloat] = [1.5, 2.0, 2.5, 3.0, 4.0]
-    private var zoomIndex = 1  // 2.0× default
+    private var zoomIndex = 1
     private var zoomLevel: CGFloat { zoomLevels[zoomIndex] }
 
     private var overlays: [CGDirectDisplayID: PresenterDisplayOverlay] = [:]
@@ -302,12 +286,10 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
     private var pollTimer: Timer?
     private var lastMouse: NSPoint = .zero
 
-    // Temporary hotkeys registered ONLY while Spotlight or Zoom is active (never stolen when off).
     private var growKey: HotKey?
     private var shrinkKey: HotKey?
     private var escapeKey: HotKey?
 
-    // Live ScreenCaptureKit stream for the Zoom Loupe (only runs while zoomOn == true).
     private var stream: SCStream?
     private var streamDisplayID: CGDirectDisplayID?
     private let streamQueue = DispatchQueue(label: "heycanvas.loupe.stream", qos: .userInteractive)
@@ -335,8 +317,6 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
         stopTracking()
         stopZoomStream()
     }
-
-    // MARK: - Toggles & adjustments
 
     func toggleHalo() {
         haloOn.toggle()
@@ -405,8 +385,6 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
         refreshAtCurrentMouse(force: true)
     }
 
-    // MARK: - State coordination
-
     private func applyState() {
         if anyActive {
             for overlay in overlays.values { overlay.show() }
@@ -436,7 +414,6 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
             if shrinkKey == nil {
                 shrinkKey = HotKey(keyCode: kVK_ANSI_Minus, modifiers: controlKey) { [weak self] in self?.decreaseSize() }
             }
-            // Only claim Esc outside draw mode so draw mode keeps its own Esc behavior.
             if !inDrawMode && escapeKey == nil {
                 escapeKey = HotKey(keyCode: kVK_Escape, modifiers: 0) { [weak self] in self?.dismissFocusTools() }
             } else if inDrawMode {
@@ -477,8 +454,6 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
         return overlays.keys.first
     }
 
-    // MARK: - 1:1 Pointer tracking & click feedback
-
     private func startTracking() {
         if globalMonitor == nil {
             let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .leftMouseDown, .rightMouseDown]
@@ -491,7 +466,6 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
             }
         }
         if pollTimer == nil {
-            // Backup 60Hz sync for apps or Spaces transitions that suppress global mouseMoved events.
             let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
                 self?.refreshAtCurrentMouse(force: false)
             }
@@ -549,8 +523,6 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
             )
         }
     }
-
-    // MARK: - Live ScreenCaptureKit stream for Zoom Loupe
 
     private func ensureZoomStream(for displayID: CGDirectDisplayID?) {
         guard zoomOn, let targetID = displayID else { return }

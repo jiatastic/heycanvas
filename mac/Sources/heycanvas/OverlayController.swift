@@ -3,22 +3,19 @@ import ScreenCaptureKit
 import UniformTypeIdentifiers
 import WebKit
 
-/// Trackpad pinch goes to the drawing (zooming the board) instead of WebKit, while drawing.
 final class OverlayWebView: WKWebView {
     var onMagnify: ((NSEvent) -> Bool)?
+
     override func magnify(with event: NSEvent) {
         if onMagnify?(event) != true { super.magnify(with: event) }
     }
 }
 
-/// Borderless, transparent, above everything (including full-screen apps), and able to take
-/// keyboard focus without activating our app — so the app you were in stays "frontmost".
 final class OverlayPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
 
-/// One transparent click-through overlay bound to a single physical display.
 final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     let displayID: CGDirectDisplayID
     let panel: OverlayPanel
@@ -27,15 +24,8 @@ final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     var webReady = false
     private var outbox: [String] = []
-    /// Where the drawing toolbar is on this display (CSS px): in pass mode it still takes the mouse.
     var drawRects: [CGRect] = []
-    /// In pass mode, ⌥ is held on this display: the overlay takes the mouse until you let go.
     var holding = false
-    /// Tracks scrolling / window movement under screen drawings while in pass mode.
-    private(set) var scrollTracker: ScrollTracker!
-    var anchorEnabled = false
-    var anchorRect: CGRect?
-    /// Last active window/tab context sent to this display's screen layer.
     var lastContextKey: String?
 
     init(screen: NSScreen, displayID: CGDirectDisplayID, coordinator: OverlayController) {
@@ -48,7 +38,7 @@ final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelega
         webView = OverlayWebView(frame: .zero, configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
         webView.underPageBackgroundColor = .clear
-        webView.isInspectable = true  // Safari > Develop > [this Mac] > heycanvas
+        webView.isInspectable = true
         webView.autoresizingMask = [.width, .height]
 
         panel = OverlayPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -66,11 +56,6 @@ final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
         super.init()
 
-        scrollTracker = ScrollTracker(displayID: displayID, frame: screen.frame) { [weak self] dx, dy in
-            guard let self, self.coordinator?.drawMode == "pass", !self.holding else { return }
-            self.send(["type": "draw.scroll", "dx": Double(dx), "dy": Double(dy)])
-        }
-
         config.userContentController.add(self, name: "native")
         webView.onMagnify = { [weak self] event in
             guard let self, self.coordinator?.drawMode == "draw" else { return false }
@@ -81,19 +66,17 @@ final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelega
         webView.navigationDelegate = self
         webView.uiDelegate = self
 
-        // HEYCANVAS_DEV_URL=http://localhost:5173 to iterate on the UI with Vite hot reload.
         if let dev = ProcessInfo.processInfo.environment["HEYCANVAS_DEV_URL"], let url = URL(string: dev) {
             webView.load(URLRequest(url: url))
         } else {
             webView.load(URLRequest(url: URL(string: "heycanvas-app://app/index.html")!))
         }
-        panel.orderFrontRegardless()  // invisible and click-through until you draw
+        panel.orderFrontRegardless()
     }
 
     func updateScreen(_ screen: NSScreen) {
         if panel.frame != screen.frame {
             panel.setFrame(screen.frame, display: true)
-            scrollTracker.updateFrame(screen.frame)
         }
     }
 
@@ -104,7 +87,6 @@ final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelega
     }
 
     func tearDown() {
-        scrollTracker.stop()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "native")
         panel.orderOut(nil)
         panel.close()
@@ -133,14 +115,12 @@ final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelega
         pending.forEach(sendRaw)
     }
 
-    /// This display as a JPEG, without any of our overlays (freeze, export).
     func captureJPEG(quality: Double = 0.9) async throws -> Data {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
             throw NSError(domain: "heycanvas", code: 1, userInfo: [NSLocalizedDescriptionKey: "No display found"])
         }
         let screen = panel.screen ?? NSScreen.screens.first(where: { OverlayController.displayID(for: $0) == displayID }) ?? NSScreen.main
-        // Leave our own overlays (toolbar, drawings) out: the screen as it is.
         let ours = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         let filter = SCContentFilter(display: display, excludingApplications: ours, exceptingWindows: [])
         let config = SCStreamConfiguration()
@@ -168,14 +148,10 @@ final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelega
         }
     }
 
-    // MARK: - WKScriptMessageHandler
-
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
         coordinator?.handleMessage(from: self, body: body)
     }
-
-    // MARK: - Links open in the browser, not in the overlay
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if action.navigationType == .linkActivated, let url = action.request.url, url.scheme == "http" || url.scheme == "https" {
@@ -202,21 +178,16 @@ final class DisplayOverlay: NSObject, WKScriptMessageHandler, WKNavigationDelega
     }
 }
 
-/// Coordinates one always-present, click-through overlay per connected display. Hands the mouse and keyboard
-/// over as the drawing mode asks, follows the cursor across monitors, syncs tools and the board, and handles
-/// screenshots, pasteboard, and saved pictures.
 final class OverlayController: NSObject {
     private var overlays: [CGDirectDisplayID: DisplayOverlay] = [:]
     private var activeDisplayID: CGDirectDisplayID?
-    /// The app you're working in (never us); gets the keyboard back when you stop drawing.
     private var previousApp: NSRunningApplication?
     private var pollTimer: Timer?
     private var contextTickCount = 0
-    /// Wait for ⌥ to be released after ⌥D switches draw -> pass so pass mode doesn't briefly flash ⌥-hold.
     private var waitOptionRelease = false
-    /// Last tool/color/weight chosen on any display, replayed to newly added displays.
+    private var optionHoldStart: CFTimeInterval?
     private var lastToolSync: [String: Any]?
-    /// Auto-hide screen drawings when switching apps, windows, Spaces, or browser tabs (reappear on switch-back).
+
     var autoHideOnSwitch: Bool {
         didSet {
             UserDefaults.standard.set(autoHideOnSwitch, forKey: "autoHideOnSwitch")
@@ -226,7 +197,6 @@ final class OverlayController: NSObject {
         }
     }
 
-    /// Draw mode (⌥D): off, draw (every overlay owns the mouse, active owns keyboard) or pass (drawings stay, you use the screen).
     private(set) var drawMode = "off"
     var drawing: Bool { drawMode != "off" }
     var onDrawModeChange: ((String) -> Void)?
@@ -236,7 +206,6 @@ final class OverlayController: NSObject {
         super.init()
         syncScreens()
 
-        // Keep track of the app you're in, so the keyboard goes back to it, and switch screen-layer context.
         if let app = NSWorkspace.shared.frontmostApplication, app != NSRunningApplication.current { previousApp = app }
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
@@ -262,7 +231,6 @@ final class OverlayController: NSObject {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
     }
 
-    /// Areas covered by the menu bar / notch and the Dock, so the toolbar can avoid them.
     private static func insets(_ screen: NSScreen) -> [String: CGFloat] {
         let full = screen.frame, visible = screen.visibleFrame
         return [
@@ -326,9 +294,6 @@ final class OverlayController: NSObject {
         Log.write("displays synced (\(overlays.count))")
     }
 
-    // MARK: - Per-app / per-window / per-tab screen context
-
-    /// Strips volatile unread counts ("(3) ") and unsaved dots ("● ") so notifications or edits don't hide drawings.
     private static func normalizeWindowTitle(_ raw: String) -> String {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return "" }
@@ -338,7 +303,6 @@ final class OverlayController: NSObject {
         return s.count > 160 ? String(s.prefix(160)) : s
     }
 
-    /// Resolves the topmost regular app window (plus normalized title when Screen Recording is granted) on each display.
     private func contextKeysByDisplay() -> [CGDirectDisplayID: String] {
         let displayRects: [(id: CGDirectDisplayID, bounds: CGRect)] = overlays.keys.map { ($0, CGDisplayBounds($0)) }
         var result: [CGDirectDisplayID: String] = [:]
@@ -409,13 +373,10 @@ final class OverlayController: NSObject {
             guard let key = keys[id] else { continue }
             if force || overlay.lastContextKey != key {
                 overlay.lastContextKey = key
-                overlay.scrollTracker.resetState()
                 overlay.send(["type": "context.change", "key": key])
             }
         }
     }
-
-    // MARK: - Active display & mouse pass-through polling
 
     private func startPolling() {
         stopPolling()
@@ -454,7 +415,6 @@ final class OverlayController: NSObject {
         let buttons = NSEvent.pressedMouseButtons != 0
 
         if drawMode == "draw" {
-            // Seamlessly move the toolbar and keyboard focus to whichever display the cursor enters (never mid-drag).
             if !buttons, overlays.count > 1, let hovered = displayID(at: mouse), hovered != activeDisplayID {
                 activateDisplay(hovered)
             }
@@ -463,7 +423,6 @@ final class OverlayController: NSObject {
 
         guard drawMode == "pass" else { return }
 
-        // Poll at 5Hz (every 200ms) while in pass mode so browser tab switches and window raises swap contexts cleanly.
         contextTickCount += 1
         if contextTickCount >= 12 {
             contextTickCount = 0
@@ -472,21 +431,32 @@ final class OverlayController: NSObject {
             }
         }
 
-        // Start ⌥-hold only between clicks on whichever display the cursor is over; finish a stroke even if ⌥ comes up first.
         let flags = NSEvent.modifierFlags.intersection([.option, .command, .control])
         let hoveredID = displayID(at: mouse)
+        let now = CFAbsoluteTimeGetCurrent()
 
         if waitOptionRelease {
+            optionHoldStart = nil
             if !flags.contains(.option) { waitOptionRelease = false }
         } else if let held = overlays.values.first(where: { $0.holding }) {
+            optionHoldStart = nil
             let keep = (flags == .option) || buttons
             if !keep {
                 held.holding = false
                 held.send(["type": "draw.hold", "on": false])
             }
-        } else if flags == .option && !buttons, let hoveredID, let target = overlays[hoveredID] {
-            target.holding = true
-            target.send(["type": "draw.hold", "on": true])
+        } else if flags == .option && !buttons {
+            if let started = optionHoldStart {
+                if now - started >= 0.095, let hoveredID, let target = overlays[hoveredID] {
+                    optionHoldStart = nil
+                    target.holding = true
+                    target.send(["type": "draw.hold", "on": true])
+                }
+            } else {
+                optionHoldStart = now
+            }
+        } else {
+            optionHoldStart = nil
         }
 
         for overlay in overlays.values {
@@ -501,15 +471,11 @@ final class OverlayController: NSObject {
         }
     }
 
-    // MARK: - Drawing on the screen yourself
-
-    /// draw: every overlay takes the mouse, and the display under the cursor takes the keyboard (without activating us).
-    /// pass ("Use the screen"): drawings stay across all displays; only the toolbar takes the mouse (or any display while ⌥ is held),
-    /// and the keyboard goes back to the app you were in. off: screen drawings go, every overlay is click-through.
     func setDrawMode(_ m: String) {
         let mode = ["draw", "pass"].contains(m) ? m : "off"
         guard mode != drawMode else { return }
         drawMode = mode
+        optionHoldStart = nil
 
         if mode == "draw" {
             activeDisplayID = displayID(at: NSEvent.mouseLocation)
@@ -521,7 +487,6 @@ final class OverlayController: NSObject {
         case "draw":
             for (id, overlay) in overlays {
                 overlay.holding = false
-                overlay.scrollTracker.stop()
                 overlay.panel.orderFrontRegardless()
                 overlay.setIgnoresMouse(false)
                 var msg: [String: Any] = ["type": "draw", "mode": "draw", "active": id == activeDisplayID]
@@ -539,7 +504,6 @@ final class OverlayController: NSObject {
             waitOptionRelease = NSEvent.modifierFlags.contains(.option)
             for (id, overlay) in overlays {
                 overlay.holding = false
-                overlay.scrollTracker.setAnchor(enabled: overlay.anchorEnabled, rect: overlay.anchorRect)
                 var msg: [String: Any] = ["type": "draw", "mode": "pass", "active": id == activeDisplayID]
                 if let scr = screen(for: id) { msg["insets"] = Self.insets(scr) }
                 overlay.send(msg)
@@ -551,10 +515,7 @@ final class OverlayController: NSObject {
             stopPolling()
             for overlay in overlays.values {
                 overlay.holding = false
-                overlay.anchorEnabled = false
-                overlay.anchorRect = nil
                 overlay.lastContextKey = nil
-                overlay.scrollTracker.stop()
                 overlay.drawRects = []
                 overlay.setIgnoresMouse(true)
                 overlay.send(["type": "draw", "mode": "off", "active": false])
@@ -565,15 +526,10 @@ final class OverlayController: NSObject {
         onDrawModeChange?(mode)
     }
 
-    /// ⌥D: start drawing, or switch between drawing and using the screen (the drawings stay).
     func toggleDrawKey() {
         setDrawMode(drawMode == "draw" ? "pass" : "draw")
     }
 
-    // MARK: - Pasteboard (⌘C / ⌘V while drawing)
-
-    /// What a paste should use: an image file copied in Finder, else text (ours or anyone's), else a picture
-    /// (a screenshot, "Copy Image"). Text wins over a picture because apps like Pages put both on the pasteboard.
     static func readPasteboard() -> [String: Any] {
         let pb = NSPasteboard.general
         let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [
@@ -589,7 +545,6 @@ final class OverlayController: NSObject {
         return [:]
     }
 
-    /// PNG / JPEG / GIF go through as they are; anything else (TIFF, HEIC…) becomes a PNG.
     private static func dataURL(_ data: Data, type: UTType?) -> String? {
         for (t, mime) in [(UTType.png, "image/png"), (.jpeg, "image/jpeg"), (.gif, "image/gif")] where type?.conforms(to: t) == true {
             return "data:\(mime);base64," + data.base64EncodedString()
@@ -599,9 +554,6 @@ final class OverlayController: NSObject {
         return "data:image/png;base64," + png.base64EncodedString()
     }
 
-    // MARK: - The board and exported pictures
-
-    /// The board, kept across launches (pictures inside, as data URLs).
     static let boardURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("heycanvas/board.json")
     private static let boardQueue = DispatchQueue(label: "heycanvas.board")
@@ -611,8 +563,6 @@ final class OverlayController: NSObject {
         return Data(base64Encoded: String(s[s.index(after: comma)...]))
     }
 
-    /// Exported pictures go to ~/Pictures/heycanvas: unlike Desktop or Documents, macOS doesn't stop to ask about it
-    /// (that prompt would sit behind the drawing overlay).
     private static func savePicture(name: String, dataUrl: String) -> [String: Any] {
         guard let data = decodeDataURL(dataUrl) else { return ["ok": false, "error": "That picture couldn't be read"] }
         let safe = name.replacingOccurrences(of: #"[/:\\\n\r\t]"#, with: " ", options: .regularExpression)
@@ -648,8 +598,6 @@ final class OverlayController: NSObject {
         }
     }
 
-    // MARK: - Messaging from a DisplayOverlay
-
     func handleMessage(from sender: DisplayOverlay, body: [String: Any]) {
         guard let type = body["type"] as? String else { return }
         switch type {
@@ -670,17 +618,6 @@ final class OverlayController: NSObject {
             setDrawMode(body["mode"] as? String ?? "off")
         case "draw.rects":
             sender.drawRects = Self.rects(body)
-        case "draw.anchor":
-            let active = (body["active"] as? Bool) ?? false
-            var rect: CGRect?
-            if let r = body["bounds"] as? [String: Any],
-               let x = r["x"] as? Double, let y = r["y"] as? Double,
-               let w = r["w"] as? Double, let h = r["h"] as? Double {
-                rect = CGRect(x: x, y: y, width: w, height: h)
-            }
-            sender.anchorEnabled = active
-            sender.anchorRect = rect
-            sender.scrollTracker.setAnchor(enabled: active && drawMode == "pass", rect: rect)
         case "tool.sync":
             var msg: [String: Any] = ["type": "tool.sync"]
             if let tool = body["tool"] as? String { msg["tool"] = tool }
@@ -714,7 +651,6 @@ final class OverlayController: NSObject {
                     try json.write(to: Self.boardURL, atomically: true, encoding: .utf8)
                 } catch { Log.write("board save failed: \(error.localizedDescription)") }
             }
-            // Keep other displays' boards in sync when one display edits or freezes onto the board.
             for (id, overlay) in overlays where id != sender.displayID {
                 overlay.send(["type": "board.data", "json": json])
             }

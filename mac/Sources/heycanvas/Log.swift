@@ -1,6 +1,5 @@
 import Foundation
 
-/// Appends to ~/Library/Logs/heycanvas.log (NSLog output is hard to find in `log show`).
 enum Log {
     private static let queue = DispatchQueue(label: "heycanvas.log")
     private static let formatter = ISO8601DateFormatter()
