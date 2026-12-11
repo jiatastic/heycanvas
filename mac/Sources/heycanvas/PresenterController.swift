@@ -270,6 +270,135 @@ private final class PresenterDisplayOverlay {
     }
 }
 
+private final class PresenterStatusPill: NSObject {
+    private let panel: NSPanel
+    private let effectView: NSVisualEffectView
+    private let stack: NSStackView
+    private let dotView = NSView()
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let hintLabel = NSTextField(labelWithString: "")
+    private let exitButton = NSButton()
+    private let onExit: () -> Void
+
+    init(onExit: @escaping () -> Void) {
+        self.onExit = onExit
+        effectView = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 220, height: 36))
+        effectView.material = .hudWindow
+        effectView.state = .active
+        effectView.blendingMode = .behindWindow
+        effectView.appearance = NSAppearance(named: .darkAqua)
+        effectView.wantsLayer = true
+        effectView.layer?.cornerRadius = 18
+        effectView.layer?.masksToBounds = true
+        effectView.layer?.borderWidth = 1
+        effectView.layer?.borderColor = NSColor(calibratedWhite: 1, alpha: 0.16).cgColor
+
+        dotView.wantsLayer = true
+        dotView.translatesAutoresizingMaskIntoConstraints = false
+        dotView.layer?.cornerRadius = 4
+        NSLayoutConstraint.activate([
+            dotView.widthAnchor.constraint(equalToConstant: 8),
+            dotView.heightAnchor.constraint(equalToConstant: 8),
+        ])
+
+        titleLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+        titleLabel.textColor = .white
+        titleLabel.lineBreakMode = .byTruncatingTail
+
+        hintLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
+        hintLabel.textColor = NSColor(calibratedWhite: 1, alpha: 0.65)
+        hintLabel.stringValue = "⌃+ / ⌃−"
+
+        exitButton.isBordered = false
+        exitButton.bezelStyle = .regularSquare
+        exitButton.wantsLayer = true
+        exitButton.layer?.cornerRadius = 12
+        exitButton.layer?.backgroundColor = NSColor(calibratedWhite: 1, alpha: 0.16).cgColor
+        exitButton.translatesAutoresizingMaskIntoConstraints = false
+        exitButton.heightAnchor.constraint(equalToConstant: 24).isActive = true
+
+        stack = NSStackView(views: [dotView, titleLabel, hintLabel, exitButton])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 13, bottom: 0, right: 6)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        effectView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: effectView.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: effectView.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: effectView.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: effectView.bottomAnchor),
+        ])
+
+        panel = NSPanel(contentRect: effectView.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.level = .popUpMenu
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isFloatingPanel = true
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.ignoresMouseEvents = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.contentView = effectView
+
+        super.init()
+        exitButton.target = self
+        exitButton.action = #selector(exitTapped)
+    }
+
+    @objc private func exitTapped() {
+        onExit()
+    }
+
+    func update(haloOn: Bool, spotlightOn: Bool, zoomOn: Bool, zoomLevel: CGFloat, inDrawMode: Bool, screen: NSScreen) {
+        var parts: [String] = []
+        if haloOn { parts.append(spotlightOn || zoomOn ? "Halo" : "Cursor Halo") }
+        if spotlightOn { parts.append("Spotlight") }
+        if zoomOn { parts.append(String(format: "Zoom %.1f×", zoomLevel)) }
+        titleLabel.stringValue = parts.joined(separator: " + ")
+
+        let accent = (spotlightOn || zoomOn)
+            ? NSColor(calibratedRed: 0.23, green: 0.51, blue: 0.96, alpha: 1)
+            : NSColor(calibratedRed: 0.96, green: 0.72, blue: 0.0, alpha: 1)
+        dotView.layer?.backgroundColor = accent.cgColor
+
+        hintLabel.isHidden = !(spotlightOn || zoomOn)
+
+        let escExits = (spotlightOn || zoomOn) && !inDrawMode
+        let exitText = escExits ? "  Exit  Esc  " : "  Exit ✕  "
+        exitButton.attributedTitle = NSAttributedString(
+            string: exitText,
+            attributes: [
+                .foregroundColor: NSColor.white,
+                .font: NSFont.systemFont(ofSize: 11.5, weight: .semibold),
+            ]
+        )
+
+        effectView.layoutSubtreeIfNeeded()
+        let size = NSSize(width: max(150, ceil(stack.fittingSize.width)), height: 36)
+        let vf = screen.visibleFrame
+        let origin = NSPoint(x: round(vf.midX - size.width / 2), y: round(vf.minY + 18))
+        let target = NSRect(origin: origin, size: size)
+        if panel.frame != target {
+            panel.setFrame(target, display: true)
+            effectView.frame = NSRect(origin: .zero, size: size)
+        }
+        panel.orderFrontRegardless()
+    }
+
+    func hide() {
+        panel.orderOut(nil)
+    }
+
+    func tearDown() {
+        panel.orderOut(nil)
+        panel.close()
+    }
+}
+
 final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
     private(set) var haloOn = false
     private(set) var spotlightOn = false
@@ -281,9 +410,13 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
     private var zoomLevel: CGFloat { zoomLevels[zoomIndex] }
 
     private var overlays: [CGDirectDisplayID: PresenterDisplayOverlay] = [:]
+    private var statusPill: PresenterStatusPill!
+    private var lastPillDisplayID: CGDirectDisplayID?
     private var globalMonitor: Any?
     private var localMonitor: Any?
+    private var localKeyMonitor: Any?
     private var pollTimer: Timer?
+    private var screenSyncWork: DispatchWorkItem?
     private var lastMouse: NSPoint = .zero
 
     private var growKey: HotKey?
@@ -303,19 +436,29 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
         guard inDrawMode != drawing else { return }
         inDrawMode = drawing
         syncTemporaryHotKeys()
+        updateStatusPill()
     }
 
     override init() {
         super.init()
+        statusPill = PresenterStatusPill { [weak self] in self?.turnAllOff() }
         syncScreens()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.syncScreens()
+            self?.scheduleSyncScreens()
         }
+    }
+
+    private func scheduleSyncScreens() {
+        screenSyncWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.syncScreens() }
+        screenSyncWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
     }
 
     deinit {
         stopTracking()
         stopZoomStream()
+        statusPill?.tearDown()
     }
 
     func toggleHalo() {
@@ -346,14 +489,6 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
         applyState()
     }
 
-    func dismissFocusTools() {
-        guard spotlightOn || zoomOn else { return }
-        spotlightOn = false
-        zoomOn = false
-        Log.write("presenter focus tools dismissed via Esc")
-        applyState()
-    }
-
     func turnAllOff() {
         guard anyActive else { return }
         haloOn = false
@@ -371,6 +506,7 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
             spotlightRadius = min(340, spotlightRadius + 25)
             Log.write("presenter spotlight radius \(Int(spotlightRadius))")
         }
+        updateStatusPill()
         refreshAtCurrentMouse(force: true)
     }
 
@@ -382,6 +518,7 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
             spotlightRadius = max(60, spotlightRadius - 25)
             Log.write("presenter spotlight radius \(Int(spotlightRadius))")
         }
+        updateStatusPill()
         refreshAtCurrentMouse(force: true)
     }
 
@@ -392,6 +529,8 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
         } else {
             stopTracking()
             for overlay in overlays.values { overlay.hide() }
+            statusPill.hide()
+            lastPillDisplayID = nil
         }
 
         syncTemporaryHotKeys()
@@ -402,8 +541,29 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
             stopZoomStream()
         }
 
+        updateStatusPill()
         refreshAtCurrentMouse(force: true)
         onStateChange?()
+    }
+
+    private func updateStatusPill() {
+        guard anyActive else {
+            statusPill.hide()
+            lastPillDisplayID = nil
+            return
+        }
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main ?? NSScreen.screens.first
+        guard let screen else { return }
+        lastPillDisplayID = OverlayController.displayID(for: screen)
+        statusPill.update(
+            haloOn: haloOn,
+            spotlightOn: spotlightOn,
+            zoomOn: zoomOn,
+            zoomLevel: zoomLevel,
+            inDrawMode: inDrawMode,
+            screen: screen
+        )
     }
 
     private func syncTemporaryHotKeys() {
@@ -414,15 +574,31 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
             if shrinkKey == nil {
                 shrinkKey = HotKey(keyCode: kVK_ANSI_Minus, modifiers: controlKey) { [weak self] in self?.decreaseSize() }
             }
-            if !inDrawMode && escapeKey == nil {
-                escapeKey = HotKey(keyCode: kVK_Escape, modifiers: 0) { [weak self] in self?.dismissFocusTools() }
-            } else if inDrawMode {
-                escapeKey = nil
-            }
         } else {
             growKey = nil
             shrinkKey = nil
+        }
+
+        // Global Esc only while a focus tool (spotlight/zoom) owns the screen. Halo alone is often
+        // left on for a whole talk, so it must not steal Esc from every other app.
+        if (spotlightOn || zoomOn) && !inDrawMode {
+            if escapeKey == nil {
+                escapeKey = HotKey(keyCode: kVK_Escape, modifiers: 0) { [weak self] in self?.turnAllOff() }
+            }
+        } else {
             escapeKey = nil
+        }
+
+        if anyActive && !inDrawMode {
+            if localKeyMonitor == nil {
+                localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                    guard let self, self.anyActive, !self.inDrawMode, Int(event.keyCode) == kVK_Escape else { return event }
+                    self.turnAllOff()
+                    return nil
+                }
+            }
+        } else {
+            if let m = localKeyMonitor { NSEvent.removeMonitor(m); localKeyMonitor = nil }
         }
     }
 
@@ -443,7 +619,10 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
             overlays.removeValue(forKey: id)?.tearDown()
             if streamDisplayID == id { stopZoomStream() }
         }
-        if anyActive { refreshAtCurrentMouse(force: true) }
+        if anyActive {
+            updateStatusPill()
+            refreshAtCurrentMouse(force: true)
+        }
     }
 
     private func displayID(at point: NSPoint) -> CGDirectDisplayID? {
@@ -477,6 +656,7 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
     private func stopTracking() {
         if let m = globalMonitor { NSEvent.removeMonitor(m); globalMonitor = nil }
         if let m = localMonitor { NSEvent.removeMonitor(m); localMonitor = nil }
+        if let m = localKeyMonitor { NSEvent.removeMonitor(m); localKeyMonitor = nil }
         pollTimer?.invalidate()
         pollTimer = nil
     }
@@ -501,6 +681,9 @@ final class PresenterController: NSObject, SCStreamOutput, SCStreamDelegate {
         lastMouse = mouse
 
         let activeID = displayID(at: mouse)
+        if let activeID, activeID != lastPillDisplayID {
+            updateStatusPill()
+        }
         if zoomOn, let activeID, activeID != streamDisplayID {
             ensureZoomStream(for: activeID)
         }

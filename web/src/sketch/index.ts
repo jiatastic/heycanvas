@@ -1,5 +1,7 @@
 import { bridge, CaptureError, newId } from "../bridge";
+import type { Insets } from "../protocol";
 import { renderPNG } from "./export";
+import { OnboardingStage } from "./onboarding";
 import { Renderer, TEXT_LINE } from "./render";
 import {
   bounds,
@@ -154,6 +156,8 @@ export function mountSketch() {
   zoomChip.title = "Zoom to fit — ⇧1";
   const toast = document.createElement("div");
   toast.className = "sketch-toast";
+  const caret = document.createElement("div");
+  caret.className = "sketch-caret";
 
   const bar = document.createElement("div");
   bar.className = "sketch-bar";
@@ -174,7 +178,7 @@ export function mountSketch() {
     `<button class="draw-only" data-act="undo" title="Undo — ⌘Z (redo ⌘⇧Z)">${icon(ICON.undo)}</button>` +
     `<button data-act="clear" title="Clear this layer — C">${icon(ICON.clear)}</button>` +
     `<button data-act="done" class="sketch-done" title="Close (the board stays)">${icon(ICON.done)}</button>`;
-  layer.append(paper, svg, hint, zoomChip, toast, bar);
+  layer.append(paper, svg, hint, zoomChip, toast, caret, bar);
   document.body.append(layer);
 
   const assets = new Map<string, string>();
@@ -205,6 +209,7 @@ export function mountSketch() {
 
   const cur = () => layers[view];
   const live = () => mode === "draw" || (mode === "pass" && holding);
+  const activeTool = (): Tool => (holding && (tool === "select" || tool === "hand" || tool === "text") ? "pen" : tool);
   const cam = () => cur().cam;
   const W = (p: Pt) => toWorld(cam(), p);
   const panning = () => view === "board" && (spaceDown || tool === "hand");
@@ -408,16 +413,17 @@ export function mountSketch() {
   }
 
   const updateCursor = () => {
+    const t = activeTool();
     let c = "";
     if (op?.kind === "pan") c = "grabbing";
     else if (panning()) c = "grab";
-    else if (tool === "select" && !op) {
+    else if (t === "select" && !op) {
       const g = gripAt(pointer);
       c = g ? (g.kind === "end" ? "pointer" : CURSOR[g.handle]) : "";
     }
     layer.style.cursor = c;
-    dot.style.display = (tool === "pen" || tool === "highlighter" || tool === "laser" || tool === "eraser") && !panning() ? "" : "none";
-    if (tool === "highlighter") dot.setAttribute("r", String(Math.max(5, (HIGHLIGHT_WIDTHS[weight] * cam().z) / 2)));
+    dot.style.display = (t === "pen" || t === "highlighter" || t === "laser" || t === "eraser") && !panning() ? "" : "none";
+    if (t === "highlighter") dot.setAttribute("r", String(Math.max(5, (HIGHLIGHT_WIDTHS[weight] * cam().z) / 2)));
   };
 
   const apply = (next: Shape[]) => {
@@ -491,17 +497,18 @@ export function mountSketch() {
       modeBtn.title = "Screen unlocked — click or double-tap ⌥ to draw";
     }
     bar.querySelector('[data-act="board"]')!.classList.toggle("active", view === "board");
-    layer.dataset.tool = tool;
+    const t = activeTool();
+    layer.dataset.tool = t;
     const r =
-      tool === "eraser"
+      t === "eraser"
         ? 10
-        : tool === "highlighter"
+        : t === "highlighter"
           ? Math.max(5, (HIGHLIGHT_WIDTHS[weight] * cam().z) / 2)
-          : tool === "laser"
+          : t === "laser"
             ? 5.5
             : Math.max(3, (STROKE_WIDTHS[weight] + 3) / 2);
     dot.setAttribute("r", String(r));
-    dot.setAttribute("fill", tool === "eraser" ? "rgb(255 255 255 / 0.35)" : color);
+    dot.setAttribute("fill", t === "eraser" ? "rgb(255 255 255 / 0.35)" : color);
     dot.style.color = color;
     syncActionStates();
     updateCursor();
@@ -537,6 +544,7 @@ export function mountSketch() {
     if (editing) {
       editing.color = c;
       editing.el.style.color = c;
+      syncCaret();
       refreshBar();
       if (broadcast) syncTool();
       return;
@@ -564,8 +572,17 @@ export function mountSketch() {
   };
   inkBoard.style.display = "none";
 
-  const setDisplayActive = (active: boolean, insets?: { top?: number }) => {
-    if (insets?.top != null) layer.style.setProperty("--sketch-top", `${insets.top}px`);
+  const applyInsets = (insets?: Insets) => {
+    if (!insets) return;
+    if (insets.top != null) layer.style.setProperty("--sketch-top", `${insets.top}px`);
+    if (insets.bottom != null) layer.style.setProperty("--sketch-bottom", `${insets.bottom}px`);
+    if (insets.left != null) layer.style.setProperty("--sketch-left", `${insets.left}px`);
+    if (insets.right != null) layer.style.setProperty("--sketch-right", `${insets.right}px`);
+    onboarding.setInsets(insets);
+  };
+
+  const setDisplayActive = (active: boolean, insets?: Insets) => {
+    applyInsets(insets);
     if (displayActive === active) return;
     displayActive = active;
     layer.classList.toggle("inactive", !active);
@@ -620,8 +637,8 @@ export function mountSketch() {
     }
   };
 
-  const setMode = (m: Mode, insets?: { top?: number }, active?: boolean) => {
-    if (insets?.top != null) layer.style.setProperty("--sketch-top", `${insets.top}px`);
+  const setMode = (m: Mode, insets?: Insets, active?: boolean) => {
+    applyInsets(insets);
     if (active !== undefined) {
       displayActive = active;
       layer.classList.toggle("inactive", !active);
@@ -638,6 +655,7 @@ export function mountSketch() {
     if (m === "draw") {
       layer.classList.remove("bare");
       window.focus();
+      onboarding.onEnterDraw();
     } else {
       commitText();
       op = null;
@@ -647,6 +665,7 @@ export function mountSketch() {
       setView("screen");
       if (m === "pass") {
         layer.classList.remove("bare");
+        onboarding.onEnterPass();
         reportInteractiveRects();
       } else {
         cancelText();
@@ -658,39 +677,62 @@ export function mountSketch() {
         layers.screen.shapes = [];
         layers.screen.cam = { x: 0, y: 0, z: 1 };
         layers.screen.history.clear();
+        onboarding.onCloseMode();
       }
       render();
     }
     refreshBar();
+    if (onboarding.active) reportInteractiveRects();
   };
 
   const reportInteractiveRects = () =>
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        if (mode !== "pass") return;
-        if (!displayActive) {
-          bridge.post({ type: "draw.rects", rects: [] });
-          return;
+        if (mode !== "pass" && !(mode === "off" && onboarding.active)) return;
+        const rects: { x: number; y: number; w: number; h: number }[] = [];
+        if (mode === "pass" && displayActive) {
+          const b = bar.getBoundingClientRect();
+          if (b.width > 0 && b.height > 0) rects.push({ x: b.x - 4, y: b.y - 4, w: b.width + 8, h: b.height + 8 });
+          if (toast.classList.contains("show") && toast.classList.contains("actionable")) {
+            const t = toast.getBoundingClientRect();
+            if (t.width > 0 && t.height > 0) rects.push({ x: t.x - 4, y: t.y - 4, w: t.width + 8, h: t.height + 8 });
+          }
         }
-        const b = bar.getBoundingClientRect();
-        const rects = [{ x: b.x - 4, y: b.y - 4, w: b.width + 8, h: b.height + 8 }];
-        if (toast.classList.contains("show") && toast.classList.contains("actionable")) {
-          const t = toast.getBoundingClientRect();
-          if (t.width > 0 && t.height > 0) rects.push({ x: t.x - 4, y: t.y - 4, w: t.width + 8, h: t.height + 8 });
+        if (onboarding.active) {
+          rects.push(...onboarding.hitRects());
         }
         bridge.post({ type: "draw.rects", rects });
       }),
     );
+
+  const onboarding = new OnboardingStage({
+    onWake: () => request("draw"),
+    onRequestScreenRecording: () => bridge.post({ type: "onboarding.requestScreenRecording" }),
+    onToggleLaunchAtLogin: () => bridge.post({ type: "onboarding.toggleLaunchAtLogin" }),
+    onDone: () => {
+      bridge.post({ type: "onboarding.done" });
+      if (mode === "pass") reportInteractiveRects();
+    },
+    onRectsChange: () => reportInteractiveRects(),
+  });
+
   new ResizeObserver(() => {
-    if (mode === "pass") reportInteractiveRects();
+    if (mode === "pass" || onboarding.active) reportInteractiveRects();
   }).observe(bar);
   addEventListener("resize", () => {
-    if (mode === "pass") reportInteractiveRects();
+    if (mode === "pass" || onboarding.active) reportInteractiveRects();
   });
+
+  const startOnboarding = (screenRecording: boolean, launchAtLogin: boolean, insets?: Insets, menuX?: number) => {
+    applyInsets(insets);
+    onboarding.start(screenRecording, launchAtLogin, insets, menuX);
+  };
 
   bridge.subscribe((m) => {
     if (m.type === "draw") setMode(m.mode, m.insets, m.active);
     else if (m.type === "display.active") setDisplayActive(m.active, m.insets);
+    else if (m.type === "onboarding.show") startOnboarding(m.screenRecording, m.launchAtLogin, m.insets, m.menuX);
+    else if (m.type === "onboarding.status") onboarding.updateStatus(m.screenRecording, m.launchAtLogin);
     else if (m.type === "tool.sync") {
       if (TOOLS.some((x) => x.t === m.tool)) tool = m.tool as Tool;
       if (m.color) color = m.color;
@@ -857,7 +899,16 @@ export function mountSketch() {
     if (editing) {
       if (!editing.el.contains(e.target as Node)) {
         e.preventDefault();
-        commitText();
+        const sp: Pt = [e.clientX, e.clientY], wp = W(sp);
+        commitText(true);
+        const hit = topHit(cur().shapes, wp, SLOP / cam().z);
+        if (hit && e.button === 0) {
+          layer.setPointerCapture(e.pointerId);
+          selectDown(sp, wp, e.shiftKey);
+        } else {
+          selected = new Set();
+          render();
+        }
       }
       return;
     }
@@ -873,27 +924,28 @@ export function mountSketch() {
     }
     if (e.button !== 0) return;
 
-    if (tool === "text") {
+    const t = activeTool();
+    if (t === "text") {
       if (mode !== "draw") request("draw");
       const hit = topHit(L.shapes, wp, SLOP / L.cam.z);
       return hit?.type === "text" ? editText(hit) : startText(wp);
     }
     layer.setPointerCapture(e.pointerId);
 
-    if (tool === "eraser") {
+    if (t === "eraser") {
       op = { kind: "erase", before: L.shapes, last: wp, removed: false };
       return eraseAlong(wp, wp);
     }
-    if (tool === "laser") {
+    if (t === "laser") {
       const trail: LaserTrail = { color, width: (STROKE_WIDTHS[weight] + 1.2) / L.cam.z, pts: [{ x: wp[0], y: wp[1], t: performance.now() }] };
       laserTrails.push(trail);
       op = { kind: "laser", trail };
       scheduleLaser();
       return;
     }
-    if (tool === "select") return selectDown(sp, wp, e.shiftKey);
+    if (t === "select") return selectDown(sp, wp, e.shiftKey);
 
-    const id = newId(), s = newShape(tool, wp, id, mode === "draw" && (e.altKey || altDown));
+    const id = newId(), s = newShape(t, wp, id, mode === "draw" && (e.altKey || altDown));
     if (!s) return;
     op = { kind: "create", id, start: wp, before: L.shapes };
     L.shapes = [...L.shapes, s];
@@ -1038,10 +1090,20 @@ export function mountSketch() {
         const s = L.shapes.find((x) => x.id === o.id);
         const b = s && bounds(s);
         if (!s || (s.type !== "pen" && s.type !== "highlighter" && b && Math.max(b.w, b.h) * L.cam.z < 5)) L.shapes = o.before;
-        else L.history.push(o.before);
+        else {
+          L.history.push(o.before);
+          onboarding.onStrokeFinished([e.clientX, e.clientY]);
+          if (mode === "draw" && s.type !== "pen" && s.type !== "highlighter") {
+            tool = "select";
+            selected = new Set([s.id]);
+            refreshBar();
+            syncTool();
+          }
+        }
         break;
       }
       case "laser":
+        if (o.trail.pts.length > 2) onboarding.onStrokeFinished([e.clientX, e.clientY]);
         break;
       case "move":
         if (o.moved) L.history.push(o.before);
@@ -1109,28 +1171,87 @@ export function mountSketch() {
     return { w: Math.max(1, ...lines.map((l) => measureCtx.measureText(l).width)), h: lines.length * size * TEXT_LINE };
   };
 
+  const hideCaret = () => {
+    caret.classList.remove("show", "solid");
+  };
+
+  let caretSolidTimer = 0;
+  const syncCaret = (typing = false) => {
+    const ed = editing;
+    if (!ed) return hideCaret();
+    const sel = getSelection();
+    const edRect = ed.el.getBoundingClientRect();
+    const padX = 6;
+    const padY = 2;
+    const lineH = ed.size * cam().z * TEXT_LINE;
+    const caretH = Math.max(18, ed.size * cam().z * 1.05);
+    let x = edRect.left + padX;
+    let y = edRect.top + padY + (lineH - caretH) / 2;
+    let h = caretH;
+
+    if (sel && sel.rangeCount > 0 && ed.el.contains(sel.focusNode)) {
+      const range = sel.getRangeAt(0).cloneRange();
+      range.collapse(false);
+      const rects = range.getClientRects();
+      const r = rects[rects.length - 1] ?? range.getBoundingClientRect();
+      if (r.height > 0 && (r.left > 0 || r.top > 0)) {
+        x = r.left;
+        y = r.top + Math.max(0, (r.height - caretH) / 2);
+        h = Math.min(r.height, caretH);
+      } else {
+        const pre = document.createRange();
+        pre.selectNodeContents(ed.el);
+        pre.setEnd(range.endContainer, range.endOffset);
+        const frag = pre.cloneContents();
+        const textBefore = frag.textContent ?? "";
+        const brs = frag.querySelectorAll("br").length;
+        const nl = (textBefore.match(/\n/g)?.length ?? 0) + brs;
+        y = edRect.top + padY + nl * lineH + (lineH - caretH) / 2;
+      }
+    }
+
+    caret.style.left = `${x}px`;
+    caret.style.top = `${y}px`;
+    caret.style.height = `${h}px`;
+    caret.style.background = ed.color;
+    caret.classList.add("show");
+    if (typing) {
+      caret.classList.add("solid");
+      clearTimeout(caretSolidTimer);
+      caretSolidTimer = window.setTimeout(() => caret.classList.remove("solid"), 380);
+    }
+  };
+
+  document.addEventListener("selectionchange", () => {
+    if (editing) syncCaret();
+  });
+
   function openEditor(at: Pt, size: number, text: string, textColor: string, id?: string) {
     const c = cam(), [x, y] = toScreen(c, at);
     const ed = document.createElement("div");
     ed.className = "sketch-edit";
     ed.contentEditable = "plaintext-only";
-    ed.style.left = `${x}px`;
-    ed.style.top = `${y}px`;
+    ed.style.left = `${x - 6}px`;
+    ed.style.top = `${y - 2}px`;
     ed.style.color = textColor;
     ed.style.fontSize = `${size * c.z}px`;
     ed.style.lineHeight = String(TEXT_LINE);
     ed.textContent = text;
+    ed.addEventListener("input", () => syncCaret(true));
+    ed.addEventListener("keyup", () => syncCaret(true));
+    ed.addEventListener("pointerup", () => requestAnimationFrame(() => syncCaret()));
     ed.addEventListener("keydown", (ev) => {
       ev.stopPropagation();
       if (ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === "Tab") {
         ev.preventDefault();
         document.execCommand("insertText", false, "  ");
+        syncCaret(true);
         return;
       }
       if (ev.key === "Escape" || (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey))) {
         ev.preventDefault();
-        commitText();
+        commitText(true);
       }
     });
     layer.append(ed);
@@ -1144,6 +1265,7 @@ export function mountSketch() {
       getSelection()?.addRange(r);
     }
     render();
+    requestAnimationFrame(() => syncCaret());
   }
 
   function startText(wp: Pt) {
@@ -1161,25 +1283,45 @@ export function mountSketch() {
     if (editing?.id) hidden.delete(editing.id);
     editing?.el.remove();
     editing = null;
+    hideCaret();
   }
 
-  function commitText() {
+  function commitText(finish = false): string | null {
     const ed = editing;
-    if (!ed) return;
+    if (!ed) return null;
     editing = null;
+    hideCaret();
     const text = ed.el.innerText.replace(/\n+$/, "");
     ed.el.remove();
     const L = cur();
+    let committedId: string | null = null;
     if (ed.id) {
       hidden.delete(ed.id);
       const old = L.shapes.find((s) => s.id === ed.id);
-      if (!old || old.type !== "text") return render();
-      if (!text.trim()) return apply(L.shapes.filter((s) => s.id !== ed.id));
-      if (text === old.text && ed.color === old.color) return render();
-      return apply(L.shapes.map((s) => (s.id === ed.id ? { ...old, text, color: ed.color, ...measure(text, old.size) } : s)));
+      if (old && old.type === "text") {
+        if (!text.trim()) {
+          selected.delete(ed.id);
+          apply(L.shapes.filter((s) => s.id !== ed.id));
+        } else {
+          committedId = ed.id;
+          if (text !== old.text || ed.color !== old.color) {
+            apply(L.shapes.map((s) => (s.id === ed.id ? { ...old, text, color: ed.color, ...measure(text, old.size) } : s)));
+          }
+        }
+      }
+    } else if (text.trim()) {
+      committedId = newId();
+      apply([...L.shapes, { id: committedId, type: "text", x: ed.at[0], y: ed.at[1], text, size: ed.size, color: ed.color, seed: 0, ...measure(text, ed.size) }]);
+      onboarding.onStrokeFinished(toScreen(cam(), ed.at));
     }
-    if (!text.trim()) return render();
-    apply([...L.shapes, { id: newId(), type: "text", x: ed.at[0], y: ed.at[1], text, size: ed.size, color: ed.color, seed: 0, ...measure(text, ed.size) }]);
+    if (finish && mode === "draw") {
+      tool = "select";
+      selected = committedId ? new Set([committedId]) : new Set();
+      refreshBar();
+      syncTool();
+    }
+    render();
+    return committedId;
   }
 
   const copy = () => {
@@ -1421,6 +1563,7 @@ export function mountSketch() {
   });
 
   if (!bridge.available) {
+    let lastAltUp = 0;
     const setHold = (on: boolean) => {
       holding = on && mode === "pass";
       layer.classList.toggle("hold", holding);
@@ -1438,7 +1581,16 @@ export function mountSketch() {
       true,
     );
     window.addEventListener("keyup", (e) => {
-      if (e.key === "Alt" && holding) setHold(false);
+      if (e.key === "Alt") {
+        if (holding) setHold(false);
+        const now = performance.now();
+        if (now - lastAltUp < 320) {
+          lastAltUp = 0;
+          request(mode === "draw" ? "pass" : "draw");
+        } else {
+          lastAltUp = now;
+        }
+      }
     });
     window.addEventListener("blur", () => holding && setHold(false));
   }
@@ -1446,6 +1598,7 @@ export function mountSketch() {
   refreshBar();
   return {
     setMode,
+    startOnboarding,
     layers,
     request,
     getMode: () => mode,

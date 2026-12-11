@@ -38,11 +38,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         zoomKey = HotKey(keyCode: kVK_ANSI_3, modifiers: controlKey) { [weak self] in self?.presenter.toggleZoom() }
 
         setUpStatusItem()
+        overlay.setStatusItemLocator { [weak self] in
+            self?.statusItem?.button?.window?.frame.midX
+        }
 
-        let asked = "askedScreenRecording"
-        if !CGPreflightScreenCaptureAccess(), !UserDefaults.standard.bool(forKey: asked) {
-            UserDefaults.standard.set(true, forKey: asked)
-            CGRequestScreenCaptureAccess()
+        let forceTour = ProcessInfo.processInfo.environment["HEYCANVAS_ONBOARDING"] == "1"
+        if forceTour || !UserDefaults.standard.bool(forKey: "completedOnboarding") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.overlay.startOnboarding()
+            }
         }
     }
 
@@ -91,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Interactive Tour…", action: #selector(startTourFromMenu), keyEquivalent: "").target = self
         launchAtLoginItem = menu.addItem(withTitle: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
         launchAtLoginItem.target = self
         menu.addItem(withTitle: "Open Pictures Folder", action: #selector(openPictures), keyEquivalent: "").target = self
@@ -123,6 +128,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func turnAllOffFromMenu() {
         presenter.turnAllOff()
+    }
+
+    @objc private func startTourFromMenu() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.overlay.startOnboarding() }
     }
 
     @objc private func toggleLaunchAtLogin() {

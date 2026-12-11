@@ -1,5 +1,6 @@
 import AppKit
 import ScreenCaptureKit
+import ServiceManagement
 import UniformTypeIdentifiers
 import WebKit
 
@@ -183,10 +184,16 @@ final class OverlayController: NSObject {
     private var activeDisplayID: CGDirectDisplayID?
     private var previousApp: NSRunningApplication?
     private var pollTimer: Timer?
+    private var screenSyncWork: DispatchWorkItem?
     private var contextTickCount = 0
+    private var onboardingTickCount = 0
     private var waitOptionRelease = false
     private var optionHoldStart: CFTimeInterval?
     private var lastToolSync: [String: Any]?
+    private(set) var onboardingActive = false
+    private var onboardingDisplayID: CGDirectDisplayID?
+    private var lastOnboardingScreenRecording = false
+    private var lastOnboardingLaunchAtLogin = false
 
     var autoHideOnSwitch: Bool {
         didSet {
@@ -223,8 +230,15 @@ final class OverlayController: NSObject {
             }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.syncScreens()
+            self?.scheduleSyncScreens()
         }
+    }
+
+    private func scheduleSyncScreens() {
+        screenSyncWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.syncScreens() }
+        screenSyncWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
     }
 
     static func displayID(for screen: NSScreen) -> CGDirectDisplayID {
@@ -418,10 +432,24 @@ final class OverlayController: NSObject {
             if !buttons, overlays.count > 1, let hovered = displayID(at: mouse), hovered != activeDisplayID {
                 activateDisplay(hovered)
             }
+            tickOnboardingStatus()
+            return
+        }
+
+        if drawMode == "off" {
+            guard onboardingActive else { return }
+            tickOnboardingStatus()
+            for overlay in overlays.values {
+                let frame = overlay.panel.frame
+                let p = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
+                let inside = overlay.drawRects.contains { $0.insetBy(dx: -2, dy: -2).contains(p) }
+                overlay.setIgnoresMouse(!inside)
+            }
             return
         }
 
         guard drawMode == "pass" else { return }
+        tickOnboardingStatus()
 
         contextTickCount += 1
         if contextTickCount >= 12 {
@@ -512,12 +540,14 @@ final class OverlayController: NSObject {
             if anyKey { previousApp?.activate() }
             startPolling()
         default:
-            stopPolling()
+            if !onboardingActive { stopPolling() }
             for overlay in overlays.values {
                 overlay.holding = false
                 overlay.lastContextKey = nil
-                overlay.drawRects = []
-                overlay.setIgnoresMouse(true)
+                if !onboardingActive {
+                    overlay.drawRects = []
+                    overlay.setIgnoresMouse(true)
+                }
                 overlay.send(["type": "draw", "mode": "off", "active": false])
             }
             if anyKey { previousApp?.activate() }
@@ -528,6 +558,70 @@ final class OverlayController: NSObject {
 
     func toggleDrawKey() {
         setDrawMode(drawMode == "draw" ? "pass" : "draw")
+    }
+
+    private var statusItemMidX: (() -> CGFloat?)?
+
+    func setStatusItemLocator(_ locator: @escaping () -> CGFloat?) {
+        statusItemMidX = locator
+    }
+
+    func startOnboarding() {
+        if drawMode != "off" { setDrawMode("off") }
+        guard let targetID = displayID(at: NSEvent.mouseLocation), let target = overlays[targetID] else { return }
+        onboardingActive = true
+        onboardingDisplayID = targetID
+        onboardingTickCount = 0
+        lastOnboardingScreenRecording = CGPreflightScreenCaptureAccess()
+        lastOnboardingLaunchAtLogin = SMAppService.mainApp.status == .enabled
+        target.panel.orderFrontRegardless()
+        var msg: [String: Any] = [
+            "type": "onboarding.show",
+            "screenRecording": lastOnboardingScreenRecording,
+            "launchAtLogin": lastOnboardingLaunchAtLogin,
+        ]
+        if let scr = screen(for: targetID) {
+            msg["insets"] = Self.insets(scr)
+            if let globalX = statusItemMidX?(), globalX >= scr.frame.minX && globalX <= scr.frame.maxX {
+                msg["menuX"] = globalX - scr.frame.minX
+            }
+        }
+        target.send(msg)
+        startPolling()
+        Log.write("onboarding started on display \(targetID)")
+    }
+
+    private func sendOnboardingStatus(force: Bool = false) {
+        guard onboardingActive, let id = onboardingDisplayID, let target = overlays[id] else { return }
+        let sr = CGPreflightScreenCaptureAccess()
+        let login = SMAppService.mainApp.status == .enabled
+        if !force && sr == lastOnboardingScreenRecording && login == lastOnboardingLaunchAtLogin { return }
+        lastOnboardingScreenRecording = sr
+        lastOnboardingLaunchAtLogin = login
+        target.send(["type": "onboarding.status", "screenRecording": sr, "launchAtLogin": login])
+    }
+
+    private func tickOnboardingStatus() {
+        guard onboardingActive else { return }
+        onboardingTickCount += 1
+        if onboardingTickCount >= 45 {
+            onboardingTickCount = 0
+            sendOnboardingStatus()
+        }
+    }
+
+    private func finishOnboarding() {
+        onboardingActive = false
+        onboardingDisplayID = nil
+        UserDefaults.standard.set(true, forKey: "completedOnboarding")
+        if drawMode == "off" {
+            stopPolling()
+            for overlay in overlays.values {
+                overlay.drawRects = []
+                overlay.setIgnoresMouse(true)
+            }
+        }
+        Log.write("onboarding completed")
     }
 
     static func readPasteboard() -> [String: Any] {
@@ -618,6 +712,23 @@ final class OverlayController: NSObject {
             setDrawMode(body["mode"] as? String ?? "off")
         case "draw.rects":
             sender.drawRects = Self.rects(body)
+        case "onboarding.done":
+            finishOnboarding()
+        case "onboarding.requestScreenRecording":
+            CGRequestScreenCaptureAccess()
+            Self.openSettings("Privacy_ScreenCapture")
+            sendOnboardingStatus(force: true)
+        case "onboarding.toggleLaunchAtLogin":
+            do {
+                if SMAppService.mainApp.status == .enabled {
+                    try SMAppService.mainApp.unregister()
+                } else {
+                    try SMAppService.mainApp.register()
+                }
+            } catch {
+                Log.write("launch at login toggle failed: \(error.localizedDescription)")
+            }
+            sendOnboardingStatus(force: true)
         case "tool.sync":
             var msg: [String: Any] = ["type": "tool.sync"]
             if let tool = body["tool"] as? String { msg["tool"] = tool }

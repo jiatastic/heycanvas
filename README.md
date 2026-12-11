@@ -6,7 +6,7 @@
 
 **The open-source screen pen, infinite board, and presenter toolkit for macOS.**
 
-[![Download v0.1.2](https://img.shields.io/badge/Download-heycanvas.dmg-1f3fd1?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/jiatastic/heycanvas/releases/latest)
+[![Download v0.1.3](https://img.shields.io/badge/Download-heycanvas.dmg-1f3fd1?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/jiatastic/heycanvas/releases/latest)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111111?style=for-the-badge)](https://github.com/jiatastic/heycanvas/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge)](LICENSE)
 

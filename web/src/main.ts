@@ -11,4 +11,6 @@ document.head.append(hand);
 
 const sketch = mountSketch();
 bridge.post({ type: "ready" });
-if (new URLSearchParams(location.search).has("draw")) sketch.setMode("draw");
+const params = new URLSearchParams(location.search);
+if (params.has("tour")) sketch.startOnboarding(false, false);
+else if (params.has("draw")) sketch.setMode("draw");
